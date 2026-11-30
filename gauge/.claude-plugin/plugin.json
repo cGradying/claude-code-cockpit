@@ -1,0 +1,8 @@
+{
+  "name": "gauge",
+  "version": "0.1.0",
+  "description": "What fills the context window, in the side panel: the /context pixel grid, each category, the heaviest memory files, MCP servers, skills and agents, growth per turn, turns left before compaction, and what to turn off.",
+  "author": { "name": "cGradying" },
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

@@ -63,6 +63,9 @@ function runMod($: EngineInterface, command: string, args?: string) {
 // The mods this plugin bundles, each with the presses that drive it. Their state lives in their own
 // plugins and cannot be read from here, so a button names the action it does, never a state.
 const MODS: { name: string; note: string; actions: { label: string; command: string; args?: string }[] }[] = [
+  { name: 'Desk', note: 'specs, open questions, decisions', actions: [{ label: 'Open', command: 'desk' }] },
+  { name: 'Atlas', note: 'graph of the files (graphify + codegraph)', actions: [{ label: 'Open', command: 'atlas' }] },
+  { name: 'Gauge', note: 'what fills the context window', actions: [{ label: 'Open', command: 'gauge' }] },
   { name: 'Agents & progress', note: 'subagents, cost, flow progress', actions: [{ label: 'Open', command: 'agents-info' }] },
   { name: 'File tree', note: 'sidebar with git status', actions: [{ label: 'Open', command: 'filetree' }] },
   { name: 'Replay', note: 'step through the last edits', actions: [{ label: 'Open', command: 'replay' }] },

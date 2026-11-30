@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- **New plugin `atlas`: a graph of your files.** `/atlas` draws every file as a pixel square, coloured by folder and sized by links, from graphify's doc graph and codegraph's code index together. Files Claude read or edited this session get a green or pink ring. Find a file or heading, select it to see its links, headings and symbols, Focus on its neighbours, or press Explain. Warns when graphify is behind `HEAD` or codegraph has pending changes, with rebuild buttons.
+- **New plugin `gauge`: what fills the context window.** `/gauge` shows the `/context` grid as pixel squares, each category, the heaviest memory files, MCP servers, skills and agents, a line of the context after every turn with the growth per turn and turns left before compaction, and advice only when a number crosses a line.
+- **New plugin `desk`: a planning sidebar.** `/desk` reads `docs/core/open-questions.md` and `decisions.md`: spec status, open questions by section with their recommendations, latest decisions, and one-press Next round, Where are we?, Discuss and Yes to recs.
+- The Cockpit panel's Mods list has Desk, Atlas and Gauge rows; cockpit now depends on all three.
+
 ## 0.6.0
 
 - **New plugin `polish`: clean up dictated prompts with Haiku.** A prompt that reads like dictation (fillers, a stuttered word, spoken punctuation, one long run-on) is sent to Haiku, which drops the ums and false starts, keeps only your final version when you corrected yourself, turns "slash filetree" into `/filetree`, and spells your jargon the way you do. Claude receives the cleaned text plus your raw words as a hidden note. If the answer looks wrong, your words go through untouched. It learns your vocabulary from what you type (`/polish vocab`), and you can teach it mishearings (`/polish say pupsis portal = PUPSISPortal`). Commands: `/polish auto|always|off`, `send|review`, `add`, `say`, `forget`, `vocab`, `last`, `test`.
