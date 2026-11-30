@@ -78,11 +78,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(tree).toContain('Write PLAN-2.md') // plain text, so the app truncates it itself
     expect(tree).toContain('72.5k')
     expect(tree).toContain('below-plugin') // another plugin's band sits beneath ours
-    expect(tree).not.toContain('"type":"Svg"')
-    expect(tree).not.toContain('59%') // limits below 60% stay in the panel
+    if (surface === 'terminal') expect(tree).not.toContain('"type":"Svg"') // the terminal draws text; the desktop draws the capsule
+    expect(tree).not.toContain('59%') // limits below 60% stay in Gauge
     expect(tree).not.toContain('0.21') // so does the cost
     expect(await ui.find({ key: 'compact' })).toBeUndefined()
-    expect(await ui.findAll({ type: 'Button' })).toHaveLength(3) // continue, git, details
+    expect(await ui.findAll({ type: 'Button' })).toHaveLength(4) // continue, gauge, git, mods
 
     await ui.press({ key: 'continue' })
     await ui.press({ key: 'continue' })
@@ -100,7 +100,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(tree).toContain('91%')
   })
 
-  test(`${surface} band: Details opens the cockpit panel`, async ($, on) => {
+  test(`${surface} band: Mods opens the cockpit page`, async ($, on) => {
     const { opened, clock } = engine(on, 30)
     await start($)
     await clock.settle()
@@ -153,12 +153,12 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(commands[0]).toContain('compact Keep the current plan')
   })
 
-  test(`${surface} band: while a turn runs only Details stays, and the numbers`, async ($, on) => {
+  test(`${surface} band: while a turn runs only the page buttons stay, and the numbers`, async ($, on) => {
     const { clock } = engine(on, 30)
     await start($)
     await clock.settle()
     const ui = await band($, surface, { isWorking: true })
-    expect(await ui.findAll({ type: 'Button' })).toHaveLength(2) // git, details
+    expect(await ui.findAll({ type: 'Button' })).toHaveLength(3) // gauge, git, mods
     expect(await text(ui)).toContain('working')
     expect(await text(ui)).toContain('72.5k')
   })
@@ -173,67 +173,45 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(narrow).toContain('Write PLAN-2.md')
   })
 
-  test(`${surface} panel: every number with room, limits with their reset`, async ($, on) => {
+  test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {
     const { clock } = engine(on, 36)
     await start($, 18 * 60)
     await clock.settle()
     const tree = await text(await panel($, surface))
 
-    for (const word of ['Prompt cache', '42m left', 'Context', '72.5k tokens', '36%', '200k', '"width":"36%"', 'Plan limits', '5-hour limit', 'Weekly limit', 'resets in 2h 10m', '$0.21', 'Next up', 'Write PLAN-2.md', 'Later thing', 'Mods', 'Agents & progress', 'File tree', 'Replay', 'Skin', 'Polish', 'Reflect', 'Keep-warm', 'Shortcuts', 'Rebuild']) {
+    for (const word of ['Cockpit', 'Pages', 'Desk', 'Atlas', 'Gauge', 'Git', 'File tree', 'Agents', 'Replay', 'Helpers', 'Polish', 'Reflect', 'Keep-warm', 'Skin', 'Shortcuts', 'Rebuild', 'Blast radius']) {
       expect(tree).toContain(word)
     }
-    if (surface === 'desktop') expect(tree).toContain('xmlns=') // the header drawing is an image, which needs its namespace
-    expect(tree).toContain('#a6e22e') // Monokai green
+    // the numbers moved to Gauge and the tasks to Desk
+    for (const word of ['Prompt cache', '$0.21', 'Write PLAN-2.md']) expect(tree).not.toContain(word)
+    expect(tree).toContain('#1b1b20') // graphite ground by default
   })
 
-  test(`${surface} panel: bar widths are whole percentages, which is all the app accepts`, async ($, on) => {
-    const { clock } = engine(on, 36.4)
-    await start($, 7) // answered seven seconds ago: 99.8% of the hour is left
-    await clock.settle()
-    const tree = await text(await panel($, surface))
-    const widths = [...tree.matchAll(/"width":"([^"]+)"/g)].map(m => m[1])
-    expect(widths.length).toBeGreaterThan(3)
-    for (const w of widths) expect(w).toMatch(/^\d+%$/)
-  })
-
-  test(`${surface} panel: the empty part of a bar follows the app theme`, async ($, on) => {
+  test(`${surface} panel: follows the light theme`, async ($, on) => {
     const { clock } = engine(on, 36)
     on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'light', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }) as never)
     await start($)
     await clock.settle()
     const tree = await text(await panel($, surface))
-    expect(tree).toContain('#e6e3dc')
-    expect(tree).toContain('#4d7c0f') // deeper green on the light theme
+    expect(tree).toContain('#fbfaf8')
+    expect(tree).toContain('#6d4fd8')
   })
 
-  test(`${surface} panel: dark by default`, async ($, on) => {
-    const { clock } = engine(on, 36)
-    await start($)
-    await clock.settle()
-    expect(await text(await panel($, surface))).toContain('#3e3d32')
-  })
-
-  test(`${surface} panel: its buttons act`, async ($, on) => {
+  test(`${surface} panel: its buttons run the mods' own commands`, async ($, on) => {
     const { sent, commands, clock } = engine(on, 36)
     await start($)
     await clock.settle()
     const ui = await panel($, surface)
 
-    await ui.press({ key: 'continue' })
-    expect(sent[0]).toContain('Write PLAN-2.md')
-    await ui.press({ key: 'plan' })
-    expect(sent[1]).toContain("What's next?")
     await ui.press({ key: 'quick-1' })
-    expect(sent[2]).toContain('iOS Simulator')
-    await ui.press({ key: 'compact' })
+    expect(sent[0]).toContain('iOS Simulator')
+    await ui.press({ key: 'Desk:Open' })
+    await ui.press({ key: 'Atlas:Open' })
+    await ui.press({ key: 'Agents:Open' })
+    await ui.press({ key: 'Skin:Noir' })
+    await ui.press({ key: 'Keep-warm:Stop' })
     await clock.advance(10)
-    expect(commands[0]).toContain('compact Keep the current plan')
-
-    await ui.press({ key: 'Agents & progress-Open' })
-    await ui.press({ key: 'Skin-Noir' })
-    await ui.press({ key: 'Keep-warm-Stop' })
-    await clock.advance(10)
-    expect(commands.slice(1).map(c => c.trim())).toEqual(['agents-info', 'skin noir', 'keepwarm off'])
+    expect(commands.map(c => c.trim())).toEqual(['desk', 'atlas', 'agents-info', 'skin noir', 'keepwarm off'])
   })
 
   test(`${surface} git panel: branch, a stack in merge order, tidy, and buttons that ask Claude`, async ($, on) => {
@@ -255,13 +233,4 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(sent[2]).toContain('old-pr')
   })
 
-  test(`${surface} panel: an empty list says what to do`, async ($, on) => {
-    const { clock } = engine(on, 36, { tasks: '- [x] all done\n' })
-    await start($)
-    await clock.settle()
-    const ui = await panel($, surface)
-    expect(await text(ui)).toContain('Nothing queued')
-    expect(await ui.find({ key: 'continue' })).toBeUndefined()
-    expect(await ui.find({ key: 'plan' })).toBeDefined()
-  })
 }

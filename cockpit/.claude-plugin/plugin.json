@@ -1,7 +1,7 @@
 {
   "name": "cockpit",
-  "version": "0.7.0",
-  "description": "A one-line band above the prompt, a roomy Cockpit panel and Desk, Atlas and Gauge side panes (prompt-cache countdown, context, plan limits, cost, next tasks, shortcuts), plus guards: no Claude credit lines in shell commands, pasted API keys held back, impeccable nudge on UI prompts.",
+  "version": "0.8.0",
+  "description": "A manager for your mods: one page that opens Desk, Atlas, Gauge, Git, the file tree and the rest, each on its own page; a band above the prompt with a drawn cache ring and context capsule; guards.",
   "author": {
     "name": "cGradying"
   },

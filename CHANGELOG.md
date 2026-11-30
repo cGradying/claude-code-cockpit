@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+- **One look across the mods**: a graphite ground, one violet accent, soft pastels for folders and categories, real type sizes, native buttons, rounded cards, and drawn icons in place of text glyphs. It follows the app's light theme.
+- **Cockpit is now a mod manager.** Its page lists every mod as a card (Pages: Desk, Atlas, Gauge, Git, File tree, Agents, Replay; Helpers: Polish, Reflect, Keep-warm, Skin) and opens each on its own page. The numbers it used to hold moved: cache, context, limits and cost to Gauge, next tasks to Desk.
+- **The band** draws the prompt cache as a ring that empties over the hour and the context as a capsule with a tick where compacting is due. Buttons: Compact, Continue, Gauge, Git, Mods. The terminal keeps the text line.
+- **Atlas 0.2**: an animated Obsidian-style graph (nodes bloom out and settle, soft folder glows, a dust field, lights travelling the links that matter; hover a node to light its neighbours and fade the rest) and a new **Constellation** view: files round the rim by folder, the folder tree inside, links bundled through it, drawn in behind a radar sweep.
+- **Gauge 0.2**: the window as a segmented ring that draws itself in, a per-turn area chart with the compaction line, prompt cache, plan limits with resets, session cost, and advice cards.
+- **Desk 0.2**: the specs as stations on a line with the current one pulsing, a Now card with Next round, folding question cards with "Yes to all", next tasks from `.claude/NEXT.md`, latest decisions.
+- Render tests for Atlas, Gauge and Desk on desktop and terminal; the cockpit tests describe the manager.
+
 ## 0.7.0
 
 - **New plugin `atlas`: a graph of your files.** `/atlas` draws every file as a pixel square, coloured by folder and sized by links, from graphify's doc graph and codegraph's code index together. Files Claude read or edited this session get a green or pink ring. Find a file or heading, select it to see its links, headings and symbols, Focus on its neighbours, or press Explain. Warns when graphify is behind `HEAD` or codegraph has pending changes, with rebuild buttons.

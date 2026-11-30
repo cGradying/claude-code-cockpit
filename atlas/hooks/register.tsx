@@ -2,14 +2,14 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Touch } from '../types'
-import { LOOK_DARK, LOOK_LIGHT, build, draw, hubs, layerColors, layout, neighbours, radial, search } from './graph'
+import { drawConstellation, drawGraph } from './draw'
+import { build, hash, hubs, layerColors, layout, neighbours, radial, search } from './graph'
 import type { Graph, Pos } from './graph'
+import { dotSvg, iconSvg, pickInk } from './ink'
 
 const PANE = 'atlas'
 const TITLE = 'Atlas'
-const W = 640
-const H = 440
-const MAX_DRAWN = 160 // the busiest files; the rest are a search away
+const MAX_DRAWN = 160 // the most linked files drawn at most; the rest are a search away
 const SVG_LIMIT = 125_000 // the engine refuses an Svg past 131,072 characters
 
 const version = atom({ plugin: 'atlas', key: 'version' } as const, 0)
@@ -18,12 +18,15 @@ const query = atom({ plugin: 'atlas', key: 'query' } as const, '')
 const focus = atom({ plugin: 'atlas', key: 'focus' } as const, false)
 const touched = atom({ plugin: 'atlas', key: 'touched' } as const, {})
 const busy = atom({ plugin: 'atlas', key: 'busy' } as const, null)
+const view = atom({ plugin: 'atlas', key: 'view' } as const, 'graph')
 
 // The graph is rebuilt from disk; the module's own variables start over on a reload, the atoms stay.
 let G: Graph | null = null
 let laid: { key: string; pos: Pos; stripY: number | null } | null = null
 type Meta = { root: string; graphifyStale: boolean | null; codePending: number | null; note: string | null }
 let meta: Meta = { root: '', graphifyStale: null, codePending: null, note: null }
+// The entrance animation plays once per picture, not on every redraw.
+let animated = ''
 const symbolCache = new Map<string, { kind: string; name: string; start_line: number }[]>()
 
 const sh = async ($: EngineInterface, argv: string[], timeoutMs = 15_000) => {
@@ -150,168 +153,225 @@ export const register: Register = on => {
     await read($, version)
     const ui = $.ui.resolve(e)
     const { Box, Text, Button, Input } = ui
-    const isLight = String((await $.config.list().catch(() => [])).find(r => r.key === 'theme')?.value ?? 'dark').includes('light')
-    const look = isLight ? LOOK_LIGHT : LOOK_DARK
+    const ink = pickInk(await $.config.list().catch(() => []))
     const cur = await read($, sel)
     const q = await read($, query)
     const isFocus = await read($, focus)
     const t = await read($, touched)
     const working = await read($, busy)
-
-    const btn = (key: string, label: string, onPress: () => void, isMain = false) => (
-      <Button key={key} plain onPress={onPress}>
-        <Text bold={isMain} color={isMain ? look.accent : undefined}>{`[ ${label} ]`}</Text>
-      </Button>
-    )
-    const title = (s: string) => <Text bold color={look.muted}>{s}</Text>
-    const pick = (p: string) => () => void update($, sel, () => p)
+    const mode = await read($, view)
+    const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
+    const icon = (name: Parameters<typeof iconSvg>[0], color = ink.muted, size = 16) => (Svg ? <Svg source={iconSvg(name, color, size)} alt="" width={size} height={size} /> : null)
+    const dot = (color: string) => (Svg ? <Svg source={dotSvg(color)} alt="" width={10} height={10} /> : <Text color={color}>●</Text>)
 
     if (!G) {
       void $.clock.after(1, () => load($))
       return (
-        <Box paddingX={2} paddingY={1}>
-          <Text dimColor>Reading the graph…</Text>
+        <Box paddingX={2} paddingY={1} backgroundColor={ink.bg} flexGrow={1}>
+          <Text color={ink.muted}>Reading the graph…</Text>
         </Box>
       )
     }
     const g = G
-
     const layers = [...new Set([...g.nodes.values()].map(n => n.layer))].sort()
-    const colors = layerColors(layers, look)
+    const colors = layerColors(layers, ink.cats)
     const selected = cur && g.nodes.has(cur) ? cur : null
     const near = selected ? neighbours(g, selected) : []
+    const pick = (p: string) => () => void update($, sel, () => p)
 
-    // what to draw: the focus ring, or the busiest files plus anything lit
-    let pos: Pos
-    let stripY: number | null = null
-    if (selected && isFocus) {
-      pos = radial(selected, near.slice(0, 28).map(n => n.path), W, H)
-    } else {
-      const keep = new Set([...hubs(g, MAX_DRAWN).map(n => n.path), ...Object.keys(t).filter(p => g.nodes.has(p)), ...(selected ? [selected] : [])])
-      const key = `${[...keep].sort().join('|')}#${g.edges.length}`
-      if (laid?.key !== key) laid = { key, ...layout([...keep], g.edges, W, H) }
-      pos = laid.pos
-      stripY = laid.stripY
+    // the canvas is drawn at the panel's own width, so text in it stays at its true size
+    const W = Math.round(Math.max(320, Math.min(760, (e.props.bodyColumns ?? 60) * 7.6 - 24)))
+    const project = meta.root.split('/').pop() ?? ''
+    // Always drawn: the selection, its links and whatever Claude touched. The rest is a budget of hubs.
+    const lit = [...new Set([...(selected ? [selected, ...near.map(n => n.path)] : []), ...Object.keys(t)])].filter(p => g.nodes.has(p))
+    // One picture at a budget. The force layout covers the hubs only, so a newly lit file never
+    // reshuffles the map: it sits beside its strongest laid-out neighbour instead.
+    const drawAt = (budget: number, animate: boolean) => {
+      const core = hubs(g, budget).map(n => n.path)
+      let pos: Pos
+      let stripY: number | null = null
+      let H = Math.round(W * 0.78)
+      if (mode === 'stars') {
+        H = W
+        pos = new Map([...new Set([...core, ...lit])].map(p => [p, { x: 0, y: 0 }]))
+      } else if (selected && isFocus) {
+        pos = radial(selected, near.slice(0, 28).map(n => n.path), W, H)
+      } else {
+        const key = `${core.join('|')}#${g.edges.length}#${W}`
+        if (laid?.key !== key) laid = { key, ...layout(core, g.edges, W, H) }
+        pos = new Map(laid.pos)
+        stripY = laid.stripY
+        const floor = (stripY ?? H) - 12
+        for (const p of lit) {
+          if (pos.has(p)) continue
+          const nb = neighbours(g, p).find(n => pos.has(n.path))
+          const at = nb ? pos.get(nb.path)! : { x: W / 2, y: floor / 2 }
+          const ang = hash(p) * Math.PI * 2
+          pos.set(p, { x: Math.max(16, Math.min(W - 16, at.x + Math.cos(ang) * 22)), y: Math.max(16, Math.min(floor, at.y + Math.sin(ang) * 22)) })
+        }
+      }
+      const args = { g, pos, W, H, ink, colors, sel: selected, touched: t, labelTop: 12, stripY, animate, project }
+      return { svg: mode === 'stars' ? drawConstellation({ ...args, maxLinks: budget * 2 }) : drawGraph(args), H }
     }
-    let svg = draw({ g, pos, W, H, look, colors, sel: selected, touched: t, labelTop: 14, stripY })
-    if (svg.length > SVG_LIMIT) {
-      const keep = hubs(g, 60).map(n => n.path)
-      svg = draw({ g, pos: new Map(keep.filter(p => pos.has(p)).map(p => [p, pos.get(p)!])), W, H, look, colors, sel: selected, touched: t, labelTop: 8, stripY })
+    // The largest budget that fits the engine's limit; the entrance plays once per picture.
+    let pic: { svg: string; H: number } | null = null
+    for (const budget of [MAX_DRAWN, 110, 70, 40, 20]) {
+      const key = `${mode}|${W}|${isFocus}|${budget}|${g.edges.length}`
+      for (const animate of key === animated ? [false] : [true, false]) {
+        const r = drawAt(budget, animate)
+        if (r.svg.length <= SVG_LIMIT) {
+          pic = r
+          animated = key
+          break
+        }
+      }
+      if (pic) break
     }
 
     const edited = Object.values(t).filter(v => v === 'edit').length
     const readN = Object.values(t).length - edited
-    const files = g.nodes.size
-    const fresh: string[] = []
-    if (meta.graphifyStale === true) fresh.push('graphify behind HEAD')
-    if (meta.codePending) fresh.push(`codegraph ${meta.codePending} changes pending`)
+    const stale: string[] = []
+    if (meta.graphifyStale === true) stale.push('graphify is behind HEAD')
+    if (meta.codePending) stale.push(`codegraph has ${meta.codePending} pending`)
     const results = q ? search(g, q) : []
     const node = selected ? g.nodes.get(selected) : undefined
     const syms = selected ? await symbols($, selected) : []
 
+    // A row: the folder dot, the path as the press, a dim count at the right. Buttons hold only text.
+    const row = (key: string, p: string, right: string, onPress: () => void, sub?: string) => (
+      <Box key={key} flexDirection="row" gap={1} alignItems="center" paddingX={1} hover={{ backgroundColor: ink.raised }}>
+        {dot(colors.get(g.nodes.get(p)?.layer ?? '') ?? ink.muted)}
+        <Box flexGrow={1} flexShrink={1}>
+          <Button key={`b:${key}`} plain onPress={onPress}>
+            <Text color={ink.fg} wrap="truncate-middle">{p}</Text>
+            {sub && <Text size="caption" color={ink.faint}>{`  ${sub}`}</Text>}
+          </Button>
+        </Box>
+        {right && <Text size="caption" color={ink.faint} tabular>{right}</Text>}
+      </Box>
+    )
+    const heading = (name: Parameters<typeof iconSvg>[0], label: string, extra?: string) => (
+      <Box flexDirection="row" gap={1} alignItems="center">
+        {icon(name, ink.faint, 14)}
+        <Text size="footnote" weight="semibold" color={ink.muted}>{label}</Text>
+        {extra && <Text size="footnote" color={ink.faint}>{extra}</Text>}
+      </Box>
+    )
+
     return (
-      <Box flexDirection="column" paddingX={2} paddingY={1} gap={1} flexGrow={1}>
-        <Box flexDirection="column">
-          <Text>
-            <Text bold color={look.accent}>atlas</Text>
-            <Text dimColor>{`  ${files} files · ${g.edges.length} links · ${g.sources.join(' + ') || 'no index'}`}</Text>
-          </Text>
-          <Text>
-            {edited > 0 && <Text color={look.hot}>{`■ ${edited} edited  `}</Text>}
-            {readN > 0 && <Text color={look.accent}>{`■ ${readN} read  `}</Text>}
-            {fresh.length > 0 ? <Text color={look.hot}>{`⚠ ${fresh.join(' · ')}`}</Text> : <Text dimColor>{g.sources.length ? 'graph is current' : ''}</Text>}
-            {working && <Text color={look.info}>{`  ⟳ ${working}…`}</Text>}
-          </Text>
+      <Box flexDirection="column" paddingX={2} paddingY={1} gap={1} flexGrow={1} backgroundColor={ink.bg}>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          {icon(mode === 'stars' ? 'orbit' : 'graph', ink.accent, 20)}
+          <Text size="title" weight="semibold" color={ink.fg}>Atlas</Text>
+          <Box flexGrow={1} />
+          <Text size="caption" color={ink.faint} tabular>{`${g.nodes.size} files · ${g.edges.length} links`}</Text>
+        </Box>
+        <Text size="footnote" color={ink.muted} wrap="wrap">
+          {g.sources.length ? `From ${g.sources.join(' + ')}` : 'No index yet'}
+          {stale.length > 0 && <Text color={ink.warn}>{`  ·  ${stale.join(', ')}`}</Text>}
+          {working && <Text color={ink.info}>{`  ·  ${working}…`}</Text>}
+        </Text>
+
+        <Box flexDirection="row" gap={1} flexWrap="wrap">
+          <Button key="v:graph" label="Graph" variant={mode === 'graph' ? 'primary' : 'secondary'} onPress={() => void update($, view, () => 'graph')} />
+          <Button key="v:stars" label="Constellation" variant={mode === 'stars' ? 'primary' : 'secondary'} onPress={() => void update($, view, () => 'stars')} />
+          {selected && mode === 'graph' && <Button key="v:focus" label={isFocus ? 'Whole map' : 'Focus'} variant="secondary" onPress={() => void update($, focus, f => !f)} />}
         </Box>
 
-        {'Svg' in ui ? (
-          <ui.Svg source={svg} alt={`File graph: ${files} files, ${g.edges.length} links${selected ? `, ${selected} selected` : ''}`} isInteractive />
-        ) : (
-          <Text dimColor>This surface draws no graph; the lists below still work.</Text>
-        )}
-
-        <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-          {layers.map(l => (
-            <Text key={l}>
-              <Text color={colors.get(l)}>■</Text>
-              <Text dimColor>{` ${l}`}</Text>
-            </Text>
-          ))}
-          <Text dimColor>┄ doc link  ─ code link</Text>
-        </Box>
-
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-          {btn('refresh', 'Refresh', () => void load($))}
-          {meta.root && btn('graphify', 'Rebuild graphify', () => job($, 'rebuilding graphify', ['graphify', 'update', meta.root]), meta.graphifyStale === true)}
-          {g.sources.includes('codegraph') && btn('codegraph', 'Sync codegraph', () => job($, 'syncing codegraph', ['codegraph', 'sync', meta.root]), (meta.codePending ?? 0) > 0)}
-          {Object.keys(t).length > 0 && btn('clear', 'Clear lights', () => void update($, touched, () => ({})))}
-        </Box>
-
-        <Input key="q" label="Find" placeholder="file or heading…" value={q} onInput={v => void update($, query, () => v)} onSubmit={v => {
-          const first = search(g, v)[0]
-          if (first) void update($, sel, () => first.path)
-        }} />
-        {results.length > 0 && (
-          <Box flexDirection="column">
-            {results.map(r => (
-              <Button key={`r:${r.path}`} plain onPress={pick(r.path)}>
-                <Text>
-                  <Text color={colors.get(g.nodes.get(r.path)?.layer ?? '')}>■ </Text>
-                  <Text>{r.path}</Text>
-                  {r.hit && <Text dimColor>{`  # ${r.hit}`}</Text>}
-                </Text>
-              </Button>
-            ))}
+        {Svg && pic ? (
+          <Box borderStyle="round" borderColor={ink.border} backgroundColor={ink.bg} overflow="hidden">
+            <Svg source={pic.svg} alt={`${mode === 'stars' ? 'Constellation' : 'Graph'} of ${g.nodes.size} files and ${g.edges.length} links${selected ? `; ${selected} selected` : ''}`} width={W} height={pic.H} isInteractive />
           </Box>
+        ) : (
+          <Text color={ink.muted}>{Svg ? 'This project is too big to draw in one picture; find a file below.' : 'This surface draws no pictures; the lists below still work.'}</Text>
         )}
+
+        <Box flexDirection="row" flexWrap="wrap" columnGap={2} rowGap={0}>
+          {layers.map(l => (
+            <Box key={`lg:${l}`} flexDirection="row" gap={1} alignItems="center">
+              {dot(colors.get(l) ?? ink.muted)}
+              <Text size="caption" color={ink.muted}>{l}</Text>
+            </Box>
+          ))}
+        </Box>
+
+        <Box flexDirection="row" flexWrap="wrap" gap={1} alignItems="center">
+          {edited > 0 && (
+            <Box flexDirection="row" gap={1} alignItems="center">
+              {dot(ink.hot)}
+              <Text size="caption" color={ink.muted}>{`${edited} edited`}</Text>
+            </Box>
+          )}
+          {readN > 0 && (
+            <Box flexDirection="row" gap={1} alignItems="center">
+              {dot(ink.good)}
+              <Text size="caption" color={ink.muted}>{`${readN} read`}</Text>
+            </Box>
+          )}
+          <Box flexGrow={1} />
+          <Button key="refresh" label="Refresh" variant="secondary" onPress={() => void load($)} />
+          {meta.root && meta.graphifyStale === true && <Button key="graphify" label="Rebuild graphify" variant="primary" onPress={() => job($, 'rebuilding graphify', ['graphify', 'update', meta.root])} />}
+          {(meta.codePending ?? 0) > 0 && <Button key="codegraph" label="Sync codegraph" variant="primary" onPress={() => job($, 'syncing codegraph', ['codegraph', 'sync', meta.root])} />}
+          {Object.keys(t).length > 0 && <Button key="clear" label="Clear lights" variant="secondary" onPress={() => void update($, touched, () => ({}))} />}
+        </Box>
+
+        <Input
+          key="q"
+          placeholder="Find a file or heading"
+          value={q}
+          onInput={v => void update($, query, () => v)}
+          onSubmit={v => {
+            const first = search(g, v)[0]
+            if (first) void update($, sel, () => first.path)
+          }}
+        />
+        {results.length > 0 && <Box flexDirection="column">{results.map(r => row(`r:${r.path}`, r.path, '', pick(r.path), r.hit ? `# ${r.hit}` : undefined))}</Box>}
 
         {node ? (
-          <Box flexDirection="column" gap={1}>
-            <Box flexDirection="column">
-              <Text>
-                <Text color={colors.get(node.layer)}>■ </Text>
-                <Text bold>{node.path}</Text>
-              </Text>
-              <Text dimColor>{`${node.layer} · ${node.deg} links${node.headings.length ? ` · ${node.headings.length} headings` : ''}${node.symbols ? ` · ${node.symbols} symbols` : ''}${t[node.path] ? ` · ${t[node.path] === 'edit' ? 'edited' : 'read'} this session` : ''}`}</Text>
+          <Box flexDirection="column" gap={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface} paddingX={2} paddingY={1}>
+            <Box flexDirection="row" gap={1} alignItems="center">
+              {dot(colors.get(node.layer) ?? ink.muted)}
+              <Text size="heading" weight="semibold" color={ink.fg} wrap="truncate-end">{node.path.split('/').pop()}</Text>
             </Box>
-            <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-              {btn('focus', isFocus ? 'Whole map' : 'Focus', () => void update($, focus, f => !f), !isFocus)}
-              {btn('open', 'Open', () => void $.process.run(['open', '--', `${meta.root}/${node.path}`], { timeoutMs: 10_000 }))}
-              {btn('explain', 'Explain', () =>
-                ask($, `Explain ${node.path}: what it is for, what links to it and what would break if it changed. Use graphify explain/path${node.symbols ? ' and codegraph' : ''} first; read the file only for lines the graph points at.`),
-              )}
-              {btn('close', 'Deselect', () => void update($, sel, () => null))}
+            <Text size="caption" color={ink.faint} wrap="truncate-start">{node.path}</Text>
+            <Text size="footnote" color={ink.muted}>
+              {`${node.deg} link${node.deg === 1 ? '' : 's'}${node.headings.length ? ` · ${node.headings.length} headings` : ''}${node.symbols ? ` · ${node.symbols} symbols` : ''}`}
+              {t[node.path] && <Text color={t[node.path] === 'edit' ? ink.hot : ink.good}>{` · ${t[node.path] === 'edit' ? 'edited' : 'read'} this session`}</Text>}
+            </Text>
+            <Box flexDirection="row" gap={1} flexWrap="wrap">
+              <Button
+                key="explain"
+                label="Explain"
+                variant="primary"
+                onPress={() =>
+                  ask($, `Explain ${node.path}: what it is for, what links to it and what would break if it changed. Use graphify explain/path${node.symbols ? ' and codegraph' : ''} first; read the file only for lines the graph points at.`)
+                }
+              />
+              <Button key="open" label="Open" variant="secondary" onPress={() => void $.process.run(['open', '--', `${meta.root}/${node.path}`], { timeoutMs: 10_000 })} />
+              <Button key="desel" label="Deselect" variant="secondary" onPress={() => void update($, sel, () => null)} />
             </Box>
             {near.length > 0 && (
               <Box flexDirection="column">
-                {title(`Linked (${near.length})`)}
-                {near.slice(0, 12).map(n => (
-                  <Button key={`n:${n.path}`} plain onPress={pick(n.path)}>
-                    <Text>
-                      <Text color={colors.get(g.nodes.get(n.path)?.layer ?? '')}>■ </Text>
-                      <Text>{n.path}</Text>
-                      <Text dimColor>{`  ${n.kind === 'code' ? '─' : '┄'} ${n.w}`}</Text>
-                    </Text>
-                  </Button>
-                ))}
+                {heading('link', 'Linked', `${near.length}`)}
+                {near.slice(0, 12).map(n => row(`n:${n.path}`, n.path, `${n.w}`, pick(n.path)))}
               </Box>
             )}
             {node.headings.length > 0 && (
               <Box flexDirection="column">
-                {title('Headings')}
-                {node.headings.slice(0, 10).map((h, i) => (
-                  <Text key={`h:${i}`} dimColor wrap="truncate-end">{`  ${h}`}</Text>
+                {heading('list', 'Headings', `${node.headings.length}`)}
+                {node.headings.slice(0, 10).map((hd, i) => (
+                  <Text key={`h:${i}`} size="footnote" color={ink.muted} wrap="truncate-end">{`   ${hd}`}</Text>
                 ))}
               </Box>
             )}
             {syms.length > 0 && (
               <Box flexDirection="column">
-                {title('Symbols')}
-                {syms.map((s, i) => (
-                  <Text key={`s:${i}`} wrap="truncate-end">
-                    <Text dimColor>{`  ${String(s.start_line).padStart(4)}  `}</Text>
-                    <Text color={look.info}>{s.kind.slice(0, 4)} </Text>
-                    <Text>{s.name}</Text>
+                {heading('cpu', 'Symbols', `${syms.length}`)}
+                {syms.map((s2, i) => (
+                  <Text key={`s:${i}`} size="footnote" wrap="truncate-end">
+                    <Text color={ink.faint} tabular>{`${String(s2.start_line).padStart(5)}  `}</Text>
+                    <Text color={ink.info}>{`${s2.kind} `}</Text>
+                    <Text color={ink.fg}>{s2.name}</Text>
                   </Text>
                 ))}
               </Box>
@@ -320,21 +380,13 @@ export const register: Register = on => {
         ) : (
           !q && (
             <Box flexDirection="column">
-              {title('Hubs — the most linked files')}
-              {hubs(g, 8).map(n => (
-                <Button key={`hub:${n.path}`} plain onPress={pick(n.path)}>
-                  <Text>
-                    <Text color={colors.get(n.layer)}>■ </Text>
-                    <Text>{n.path}</Text>
-                    <Text dimColor>{`  ${n.deg}`}</Text>
-                  </Text>
-                </Button>
-              ))}
+              {heading('spark', 'Hubs', 'the most linked files')}
+              {hubs(g, 8).map(n => row(`hub:${n.path}`, n.path, `${n.deg}`, pick(n.path)))}
             </Box>
           )
         )}
-        {meta.note && <Text dimColor wrap="wrap">{meta.note}</Text>}
-        <Text dimColor wrap="wrap">Hover a square for its name. Ringed squares were read (green) or edited (pink) this session.</Text>
+        {meta.note && <Text size="footnote" color={ink.muted} wrap="wrap">{meta.note}</Text>}
+        <Text size="caption" color={ink.faint} wrap="wrap">Hover a node to light its links. Green rings were read this session, pink ones edited.</Text>
       </Box>
     )
   })

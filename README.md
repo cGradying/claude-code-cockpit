@@ -23,9 +23,9 @@ These are screenshots of the real desktop app, showing the dark theme.
 | Plugin | What it does | Default here | Origin |
 |---|---|---|---|
 | **cockpit** | The band, the Cockpit panel, next-task list, Continue / What's next / Compact buttons, guards, and a cheat-sheet skill | on | this repo (MIT) |
-| **desk** | Planning sidebar: spec status, open questions by section with recommendations, latest decisions, one-press rounds | opens with `/desk` | this repo (MIT) |
-| **atlas** | Graph of your files from graphify + codegraph, coloured by folder, files Claude read or edited lit up, focus and search | opens with `/atlas` | this repo (MIT) |
-| **gauge** | What fills the context window: the `/context` grid, memory files, MCP servers, skills, growth per turn, turns left, what to turn off | opens with `/gauge` | this repo (MIT) |
+| **desk** | Planning page: specs as a track, the current spec, folding open questions with recommendations, next tasks, latest decisions | opens with `/desk` | this repo (MIT) |
+| **atlas** | Your files as an animated Obsidian-style graph or a constellation (radial tree, bundled links), from graphify + codegraph; files Claude touched lit up | opens with `/atlas` | this repo (MIT) |
+| **gauge** | Context window as a segmented ring, growth per turn, prompt cache, plan limits, cost, what to turn off | opens with `/gauge` | this repo (MIT) |
 | **polish** | Cleans dictated prompts with Haiku: drops ums, stutters and false starts, turns spoken punctuation into symbols, spells your jargon right, learns your vocabulary | **auto**: only prompts that read like dictation | this repo (MIT) |
 | cache-tax | Shows the rewrite price before a cold send; opt-in keep-warm for the prompt cache | warns, never drops; keep-warm **off** | [karanb192/cache-tax](https://github.com/karanb192/cache-tax) |
 | claude-reflect (`reflect-mod`) | Notices corrections and offers to save them as rules in `CLAUDE.md` | **paused** | [BayramAnnakov/claude-reflect](https://github.com/BayramAnnakov/claude-reflect) |

@@ -1,4 +1,5 @@
 export type Touch = 'read' | 'edit'
+export type View = 'graph' | 'stars'
 
 declare module 'claude-code' {
   interface PluginState {
@@ -10,6 +11,7 @@ declare module 'claude-code' {
       focus: boolean
       touched: Record<string, Touch>
       busy: string | null
+      view: View
     }
   }
 }

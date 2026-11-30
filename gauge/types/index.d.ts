@@ -6,6 +6,7 @@ declare module 'claude-code' {
       version: number
       history: Shaped<Sample[]>
       busy: boolean
+      tick: number
     }
   }
 }

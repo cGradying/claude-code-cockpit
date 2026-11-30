@@ -1,8 +1,10 @@
 {
   "name": "atlas",
-  "version": "0.1.0",
-  "description": "A graph of your project's files in the side panel: graphify's doc links and codegraph's code links in one map, coloured by folder, with the files Claude read and edited this session lit up.",
-  "author": { "name": "cGradying" },
+  "version": "0.2.0",
+  "description": "Your files as an animated Obsidian-style graph or a constellation (radial folder tree with bundled links), from graphify + codegraph, with the files Claude read or edited lit up.",
+  "author": {
+    "name": "cGradying"
+  },
   "license": "MIT",
   "types": "./types/index.d.ts"
 }
