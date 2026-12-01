@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- **One bar on desktop.** The chips moved into the bar: the top row is the branch, ahead/behind, changes, PR and repo, with **Gauge · Agents · Git · Mods** at its right end. The row under it is the gauges: cache, context, flow and limits. Other mods' rows (Replay) sit under the bar. The `│` separator is gone, so nothing is left stranded at the end of a row when it wraps.
+- **Agents beside Gauge.** An **Agents** chip (hotkey `a`) opens the agents panel, and shows how many are running (`Agents 2`).
+- The terminal keeps its one-line layout, with the Agents chip in its chip row.
+
 ## 0.13.0
 
 - **The flow sits beside the context, always.** The bar's second group reads cache, context, then the savvy-flow capsule. With nothing running it is a short empty capsule and "No flow". When a flow starts the capsule opens to full width, its fill slides as steps land ("3/7 steps", then the title), and a finished flow stays full and green for 90 seconds. The motion is CSS inside the drawing and stops when the system asks for less motion.

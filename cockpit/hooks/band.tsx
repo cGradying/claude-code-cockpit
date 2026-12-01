@@ -204,7 +204,8 @@ export const register: Register = on => {
     const task = await read($, next)
     const g = await read($, git)
     const flow = await read($, savvyFlow)
-    const crew = (await read($, savvyAgents)).length
+    const crewList = await read($, savvyAgents)
+    const crewRunning = crewList.filter(a => a.status === 'running').length
     const usage = await $.session.usage()
     const now = await $.clock.now()
     const limit = (kind: string) => usage.rateLimits.find(r => r.kind === kind)?.percentUsed
@@ -359,7 +360,6 @@ export const register: Register = on => {
         ) : (
           <Text size="footnote" color={ink.faint}>{flowWhere}</Text>
         )}
-        {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
         {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
         {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
         {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
@@ -391,7 +391,6 @@ export const register: Register = on => {
             ) : (
               <Text dimColor>{`${flowBar.off} ${flowWhere}`}</Text>
             )}
-            {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
             {five !== undefined && five >= 60 && <Text color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
             {week !== undefined && week >= 60 && <Text color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
             {isUp === false && <Text color={ink.hot}>9router down</Text>}
@@ -417,14 +416,36 @@ export const register: Register = on => {
       <Box flexDirection="row" columnGap={1} flexWrap="wrap">
         {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
         {chip('gauge', 'Gauge', 'u', () => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined)))}
+        {chip('agents', crewRunning > 0 ? `Agents ${crewRunning}` : 'Agents', 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
         {chip('git', 'Git', 'g', () => void openGit($))}
         {chip('details', 'Mods', 'd', () => void openPanel($))}
       </Box>
     )
 
-    // The bar holds where the code stands and the session; the buttons sit on the row below,
-    // right-aligned beside whatever other mods draw there (replay's hint), with room between.
-    const bar = Svg ? { borderStyle: 'round', borderColor: ink.border, backgroundColor: ink.surface, paddingX: 2 } : {}
+    // Desktop: one rounded bar. Its top row is where the code stands with the page chips at its
+    // right end; the row under it is the session's gauges (cache, context, flow, limits). Other
+    // mods' rows (replay's hint) sit under the bar. No separators to strand when a row wraps.
+    if (Svg) {
+      return (
+        <Box flexDirection="column" rowGap={1}>
+          <Box flexDirection="column" rowGap={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface} paddingX={2}>
+            <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
+              {code}
+              <Box flexGrow={1} />
+              {buttons}
+            </Box>
+            <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
+              {session}
+            </Box>
+            {upNext}
+          </Box>
+          {below}
+        </Box>
+      )
+    }
+
+    // Terminal: the code and the session on one line, the chips beside other mods' rows below it.
+    const bar = {}
     return (
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column" {...bar}>

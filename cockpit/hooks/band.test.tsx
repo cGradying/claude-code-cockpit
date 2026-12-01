@@ -84,7 +84,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(tree).not.toContain('59%') // limits below 60% stay in Gauge
     expect(tree).not.toContain('0.21') // so does the cost
     expect(await ui.find({ key: 'compact' })).toBeUndefined()
-    expect(await ui.findAll({ type: 'Button' })).toHaveLength(4) // continue, gauge, git, mods
+    expect(await ui.findAll({ type: 'Button' })).toHaveLength(5) // continue, gauge, agents, git, mods
 
     await ui.press({ key: 'continue' })
     await ui.press({ key: 'continue' })
@@ -170,7 +170,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await start($)
     await clock.settle()
     const ui = await band($, surface, { isWorking: true })
-    expect(await ui.findAll({ type: 'Button' })).toHaveLength(3) // gauge, git, mods
+    expect(await ui.findAll({ type: 'Button' })).toHaveLength(4) // gauge, agents, git, mods
     expect(await text(ui)).toContain('working')
     expect(await text(ui)).toContain('72.5k')
   })
@@ -190,7 +190,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   test(`${surface} band: a running /savvy-flow opens its capsule beside the context`, async ($, on) => {
     const { clock, commands } = engine(on, 30)
     const flow = { title: 'Backups and deletes', total: 7, done: 3, running: 1, phase: 'delegate', isFinished: false, tasks: [] }
-    const agents = [{ id: 'a1' }, { id: 'a2' }]
+    const agents = [{ id: 'a1', status: 'running' }, { id: 'a2', status: 'done' }]
     on('state.get', (_, e, next) => {
       const ref = e as unknown as { plugin: string; key: string }
       if (ref.plugin === 'savvy-progress' && ref.key === 'flow') return { value: { value: flow, version: 1 } } as never
@@ -207,6 +207,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(tree).toContain('@keyframes open') // the capsule opens when the flow starts
       expect(tree).toContain('prefers-reduced-motion') // and holds still for anyone who asked for less motion
     }
+    expect(tree).toContain('Agents 1') // running agents counted on the chip
     await ui.press({ key: 'agents' })
     await clock.settle()
     expect(commands.some(c => c.startsWith('agents-info'))).toBe(true)
@@ -216,10 +217,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const { clock } = engine(on, 30)
     await start($)
     await clock.settle()
-    const tree = await text(await band($, surface))
+    const ui = await band($, surface)
+    const tree = await text(ui)
     expect(tree).toContain('No flow') // the flow capsule is always there, empty when idle
     expect(tree).not.toContain('steps')
-    expect(tree).not.toContain('agents')
+    expect(await ui.find({ key: 'agents' })).toBeDefined() // the Agents chip sits beside Gauge either way
   })
 
   test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {
