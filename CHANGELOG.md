@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.3
+
+- **Buttons beside the replay row.** Gauge, Git, Mods (and Compact when due) moved out of the bar to the row below it, right-aligned beside what other mods draw there, such as replay's hint. The bar keeps the branch, changes, repo, cache and context, with wider gaps between groups and between chips.
+
 ## 0.10.2
 
 - **The band's buttons no longer spill over its border.** The app's native buttons are taller than a row of the band, so when they wrapped to a second line they overlapped the bar's edge. They are now one-row text chips (Compact and Continue in green, the rest on a raised grey), so the bar always holds them, wrapped or not.

@@ -293,7 +293,7 @@ export const register: Register = on => {
     // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
     const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) => (
       <Button key={key} plain hotkey={hotkey} onPress={onPress}>
-        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
+        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{`  ${label}  `}</Text>
       </Button>
     )
     // the next task gets its own line only when there is one
@@ -310,7 +310,7 @@ export const register: Register = on => {
     )
 
     const buttons = (
-      <Box flexDirection="row" gap={1} flexWrap="wrap">
+      <Box flexDirection="row" columnGap={2} flexWrap="wrap" flexShrink={0}>
         {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
         {chip('gauge', 'Gauge', 'u', () => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined)))}
         {chip('git', 'Git', 'g', () => void openGit($))}
@@ -318,22 +318,24 @@ export const register: Register = on => {
       </Box>
     )
 
-    // One row that wraps: where the code stands, the session, then the buttons pushed right.
-    // The next task, when there is one, sits on its own line below.
-    const bar = Svg ? { borderStyle: 'round', borderColor: ink.border, backgroundColor: ink.surface, paddingX: 1 } : {}
+    // The bar holds where the code stands and the session; the buttons sit on the row below,
+    // right-aligned beside whatever other mods draw there (replay's hint), with room between.
+    const bar = Svg ? { borderStyle: 'round', borderColor: ink.border, backgroundColor: ink.surface, paddingX: 2 } : {}
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column" {...bar}>
-          <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
+          <Box flexDirection="row" alignItems="center" columnGap={3} flexWrap="wrap">
             {code}
             {code && sep}
             {session}
-            <Box flexGrow={1} />
-            {buttons}
           </Box>
           {upNext}
         </Box>
-        {below}
+        <Box flexDirection="row" alignItems="center" columnGap={3} flexWrap="wrap">
+          <Box flexShrink={1}>{below}</Box>
+          <Box flexGrow={1} />
+          {buttons}
+        </Box>
       </Box>
     )
   })
