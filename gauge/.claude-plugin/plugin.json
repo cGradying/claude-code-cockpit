@@ -1,6 +1,6 @@
 {
   "name": "gauge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Context window as a segmented ring, growth per turn, turns left before compaction, prompt cache, plan limits, cost, and what to turn off.",
   "author": {
     "name": "cGradying"

@@ -34,10 +34,11 @@ type Mod = { name: string; icon: IconName; note: string; actions: Action[] }
 // Every mod this plugin installs. Each has its own page; Cockpit only opens and switches them.
 // Their state lives in their own plugins and cannot be read from here, so a button names an action, never a state.
 const PANES: Mod[] = [
-  { name: 'Desk', icon: 'desk', note: 'Spec track, open questions, decisions, next tasks', actions: [{ label: 'Open', command: 'desk', isMain: true }] },
-  { name: 'Atlas', icon: 'orbit', note: 'Graph and constellation of your files (graphify + codegraph)', actions: [{ label: 'Open', command: 'atlas', isMain: true }] },
-  { name: 'Gauge', icon: 'gauge', note: 'Context window, prompt cache, plan limits, what to turn off', actions: [{ label: 'Open', command: 'gauge', isMain: true }] },
-  { name: 'Git', icon: 'link', note: 'Branch, stacked PRs, worktrees, what is safe to tidy', actions: [{ label: 'Open', command: 'git', isMain: true }] },
+  { name: 'Desk', icon: 'desk', note: 'Spec track, open questions, decisions, next tasks', actions: [{ label: 'Open', command: 'desk', isMain: true }, { label: 'Float', command: 'desk', args: 'float' }] },
+  { name: 'Atlas', icon: 'orbit', note: 'Graph and constellation of your files (graphify + codegraph)', actions: [{ label: 'Open', command: 'atlas', isMain: true }, { label: 'Float', command: 'atlas', args: 'float' }] },
+  { name: 'Gauge', icon: 'gauge', note: 'Context window, prompt cache, plan limits, what to turn off', actions: [{ label: 'Open', command: 'gauge', isMain: true }, { label: 'Float', command: 'gauge', args: 'float' }] },
+  { name: 'Git', icon: 'link', note: 'Branch, stacked PRs, worktrees, what is safe to tidy', actions: [{ label: 'Open', command: 'git', isMain: true }, { label: 'Float', command: 'git', args: 'float' }] },
+  { name: 'Pulse', icon: 'bolt', note: 'A small floating glance: branch, checks, cache, context', actions: [{ label: 'Float', command: 'pulse', isMain: true }] },
   { name: 'File tree', icon: 'file', note: 'Sidebar tree with git status and read/write activity', actions: [{ label: 'Open', command: 'filetree', isMain: true }] },
   { name: 'Agents', icon: 'cpu', note: 'Subagents, their cost, flow progress', actions: [{ label: 'Open', command: 'agents-info', isMain: true }] },
   { name: 'Replay', icon: 'clock', note: 'Step through the last turn’s edits', actions: [{ label: 'Open', command: 'replay', isMain: true }] },
@@ -88,14 +89,17 @@ export function register(on: On) {
     const ink = pickInk(await $.config.list().catch(() => []))
     const icon = (name: IconName, color: string, size: number) => (Svg ? <Svg source={iconSvg(name, color, size)} alt="" width={size} height={size} /> : null)
 
+    // Header (icon, name, note) on top; the buttons wrap on their own row so a narrow panel never clips them.
     const card = (m: Mod) => (
-      <Box key={m.name} flexDirection="row" alignItems="center" gap={2} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface} hover={{ borderColor: ink.accent }}>
-        {icon(m.icon, ink.accent, 20)}
-        <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-          <Text weight="semibold" color={ink.fg}>{m.name}</Text>
-          <Text size="footnote" color={ink.muted} wrap="wrap">{m.note}</Text>
+      <Box key={m.name} flexDirection="column" gap={1} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface} hover={{ borderColor: ink.accent }}>
+        <Box flexDirection="row" alignItems="center" gap={2}>
+          {icon(m.icon, ink.accent, 20)}
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+            <Text weight="semibold" color={ink.fg} wrap="wrap">{m.name}</Text>
+            <Text size="footnote" color={ink.muted} wrap="wrap">{m.note}</Text>
+          </Box>
         </Box>
-        <Box flexDirection="row" gap={1} flexShrink={0}>
+        <Box flexDirection="row" gap={1} flexWrap="wrap">
           {m.actions.map(a => (
             <Button key={`${m.name}:${a.label}`} label={a.label} variant={a.isMain ? 'primary' : 'secondary'} onPress={() => runMod($, a.command, a.args)} />
           ))}

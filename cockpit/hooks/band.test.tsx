@@ -14,6 +14,7 @@ function engine(on: On, pct: number, opts: Opts = {}) {
   const sent: string[] = []
   const commands: string[] = []
   const opened: string[] = []
+  const placements: string[] = []
   const clock = mock.clock(on, { now: 1_000_000 } as never)
   on('session.root', () => ({ value: ROOT }))
   // another plugin's band, drawn beneath ours
@@ -54,9 +55,10 @@ function engine(on: On, pct: number, opts: Opts = {}) {
   on('prompt.suggest', () => ({ isShown: true }) as never)
   on('ui.open', (_, e) => {
     opened.push((e as unknown as { id: string }).id)
+    placements.push((e as unknown as { placement?: string }).placement ?? 'dock')
     return { value: { isPlaced: true } } as never
   })
-  return { sent, commands, opened, clock }
+  return { sent, commands, opened, placements, clock }
 }
 
 const start = async ($: Engine, seconds?: number) =>
@@ -224,6 +226,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(commands.map(c => c.trim())).toEqual(['desk', 'atlas', 'agents-info', 'skin noir', 'keepwarm off'])
   })
 
+  test(`${surface} panel: Float runs the mod's command with float`, async ($, on) => {
+    const { commands, clock } = engine(on, 36)
+    await start($)
+    await clock.settle()
+    const ui = await panel($, surface)
+    await ui.press({ key: 'Desk:Float' })
+    await clock.advance(10)
+    expect(commands.map(c => c.trim())).toEqual(['desk float'])
+  })
+
   test(`${surface} git panel: branch, a stack in merge order, tidy, and buttons that ask Claude`, async ($, on) => {
     const { sent, clock } = engine(on, 36)
     await start($)
@@ -243,4 +255,15 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(sent[2]).toContain('old-pr')
   })
 
+  test(`${surface}: /pulse opens a floating widget that shows the branch`, async ($, on) => {
+    const { opened, placements, clock } = engine(on, 36)
+    await start($)
+    await clock.settle()
+    await $.command.run({ command: 'pulse', args: '', origin: { kind: 'person' }, presentation: { isFullscreen: false, columns: 120 } } as never)
+    expect(opened).toEqual(['cockpit-pulse'])
+    expect(placements).toEqual(['widget'])
+    const ui = await $.ui.mount({ plugin: 'cockpit', surface, component: 'Pane', requestId: 'cockpit-pulse', props: { ...(PANE_PROPS as object), placement: 'widget' } as never })
+    await clock.settle()
+    expect(await text(ui)).toContain('claude/feat')
+  })
 }

@@ -20,6 +20,7 @@ export type DrawArgs = {
   stripY?: number | null
   animate: boolean
   project: string
+  labels?: boolean // false: no text at all (the widget thumbnail)
 }
 
 const EASE = '0.16 1 0.3 1' // exponential ease-out
@@ -175,7 +176,7 @@ export function drawGraph(a: DrawArgs): string {
     if (t) out.push(`<circle class="halo" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(r + 2)}" fill="none" stroke="${t === 'edit' ? ink.hot : ink.good}" stroke-width="1.2"/>`)
     if (p === sel) out.push(`<circle cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(r + 4)}" fill="none" stroke="${ink.accent}" stroke-width="1.6"/>`)
     out.push(`<circle class="dot" cx="${f1(q.x)}" cy="${f1(q.y)}" r="${f1(r)}" fill="${c}"/>`)
-    out.push(
+    if (a.labels !== false) out.push(
       `<text class="lab" x="${f1(q.x)}" y="${f1(q.y + r + 12)}" text-anchor="middle" font-size="${p === sel ? 11.5 : 10}" font-weight="${p === sel ? 650 : 500}" fill="${ink.fg}" paint-order="stroke" stroke="${ink.bg}" stroke-width="3" stroke-linejoin="round">${esc(short(base(p), 24))}</text>`,
     )
     out.push('</g>')
@@ -221,7 +222,7 @@ export function drawConstellation(a: DrawArgs & { maxLinks?: number }): string {
   const H = W
   const files = [...a.pos.keys()].filter(p => g.nodes.has(p)).sort()
   const N = files.length
-  const showLabels = N <= 110
+  const showLabels = a.labels !== false && N <= 110
   const R = W / 2 - (showLabels ? Math.min(128, W * 0.25) : 26)
   const cx = W / 2
   const cy = H / 2
@@ -396,7 +397,7 @@ export function drawConstellation(a: DrawArgs & { maxLinks?: number }): string {
   for (const n of index.values()) if (n !== root) { const p = xy(n); out.push(`<circle cx="${f1(p.x)}" cy="${f1(p.y)}" r="${n.depth === 1 ? 2.4 : 1.6}"/>`) }
   out.push('</g>')
   out.push(`<circle cx="${cx}" cy="${cy}" r="9" fill="${ink.accent}" opacity=".35" filter="url(#glow)"/><circle cx="${cx}" cy="${cy}" r="3.6" fill="${ink.accent}"/>`)
-  out.push(`<text x="${cx}" y="${f1(cy + 20)}" text-anchor="middle" font-size="9" letter-spacing="1.6" font-weight="600" fill="${ink.faint}">${esc(a.project.toUpperCase())}</text>`)
+  if (a.labels !== false) out.push(`<text x="${cx}" y="${f1(cy + 20)}" text-anchor="middle" font-size="9" letter-spacing="1.6" font-weight="600" fill="${ink.faint}">${esc(a.project.toUpperCase())}</text>`)
 
   // the stars: files on the rim, labels pointing outward
   for (const p of files) {

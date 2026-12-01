@@ -102,3 +102,5 @@ export function until(ms: number): string {
 
 // The mark: a prompt in an 8x8 bitmap, drawn as square cells (rows from 6 down are the cursor line).
 export const MARK = ['#.......', '.#......', '..#.....', '.#......', '#.......', '........', '....####', '........']
+
+export const PULSE_PANEL = 'cockpit-pulse'

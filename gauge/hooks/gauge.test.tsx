@@ -52,3 +52,22 @@ test('gauge draws the ring, the advice and the usage card', async ($, on) => {
     await ui.unmount()
   }
 })
+
+test('widget placement is a compact glance', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'gauge' } }))
+  on('config.list', () => ({ value: [] }))
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('clock.after', () => ({ value: undefined }))
+  on('clock.every', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 159000, window: 1000000, percent: 16, breakdown }, rateLimits: [], cost: { usd: 3.2 } } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'gauge', args: 'float' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } } as never)
+  expect(await ui.find({ type: 'Text', text: /16%/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Worth doing/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', text: /Exact count/ })).toBeFalsy()
+  await ui.unmount()
+})

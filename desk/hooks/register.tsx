@@ -46,12 +46,12 @@ const ask = ($: EngineInterface, text: string) =>
   })
 
 // The specs as stations on one line: filled when done, a pulsing ring for the current one, hollow ahead.
-function trackSvg(list: Spec[], ink: Ink, W: number, animate: boolean) {
-  const H = 64
+function trackSvg(list: Spec[], ink: Ink, W: number, animate: boolean, compact = false) {
+  const H = compact ? 42 : 64
   const pad = 18
   const n = list.length
   const x = (i: number) => (n === 1 ? W / 2 : pad + (i * (W - 2 * pad)) / (n - 1))
-  const y = 24
+  const y = compact ? 13 : 24
   const cur = list.findIndex(s => s.tone === 'current')
   const doneTo = Math.max(cur, list.reduce((m, s, i) => (s.tone === 'done' ? i : m), -1))
   const out = [
@@ -71,7 +71,7 @@ function trackSvg(list: Spec[], ink: Ink, W: number, animate: boolean) {
     if (s.tone === 'done') out.push(`<circle cx="${x(i)}" cy="${y}" r="5.5" fill="${c}"/>`)
     else if (s.tone === 'current') out.push(`<circle cx="${x(i)}" cy="${y}" r="7" fill="${ink.bg}" stroke="${c}" stroke-width="2.5"/><circle cx="${x(i)}" cy="${y}" r="3" fill="${c}"/>`)
     else out.push(`<circle cx="${x(i)}" cy="${y}" r="5" fill="${ink.bg}" stroke="${c}" stroke-width="1.6"/>`)
-    out.push(`<text x="${x(i)}" y="${y + 24}" text-anchor="middle" font-size="10.5" font-weight="${s.tone === 'current' ? 700 : 500}" fill="${s.tone === 'current' ? ink.fg : s.tone === 'done' ? ink.muted : ink.faint}">${esc(s.num)}</text>`)
+    out.push(`<text x="${x(i)}" y="${y + (compact ? 22 : 24)}" text-anchor="middle" font-size="10.5" font-weight="${s.tone === 'current' ? 700 : 500}" fill="${s.tone === 'current' ? ink.fg : s.tone === 'done' ? ink.muted : ink.faint}">${esc(s.num)}</text>`)
     out.push('</g>')
   })
   out.push('</svg>')
@@ -84,10 +84,11 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'desk' }, async $ => {
+  on('command.run', { command: 'desk' }, async ($, e) => {
     await load($)
-    await $.ui.open({ id: PANE, title: TITLE })
-    return { text: data?.found ? 'Desk opened in the side panel.' : `Desk opened; no ${OPEN_Q} in this project.` }
+    const widget = (e as { args?: string }).args?.trim() === 'float'
+    await $.ui.open(widget ? { id: PANE, title: TITLE, placement: 'widget' } : { id: PANE, title: TITLE })
+    return { text: !data?.found ? `Desk opened; no ${OPEN_Q} in this project.` : widget ? 'Desk floating over the chat.' : 'Desk opened in the side panel.' }
   })
 
   // Re-read when Claude edits one of the files Desk shows.
@@ -133,7 +134,7 @@ export const register: Register = on => {
             <Text size="title" weight="semibold" color={ink.fg}>Desk</Text>
           </Box>
           <Text color={ink.muted} wrap="wrap">{`This project has no ${OPEN_Q}. Desk reads a docs-first layout: open questions and a dated decision log under docs/core/.`}</Text>
-          <Box flexDirection="row">
+          <Box flexDirection="row" flexWrap="wrap">
             <Button key="refresh" label="Look again" variant="secondary" onPress={() => void load($)} />
           </Box>
         </Box>
@@ -141,6 +142,16 @@ export const register: Register = on => {
 
     const openCount = d.sections.reduce((a, s) => a + s.items.length, 0)
     const current = d.specs.find(s => s.tone === 'current')
+    if (e.props.placement === 'widget') {
+      const wt = d.specs.length > 1 ? trackSvg(d.specs, ink, Math.round(Math.max(200, Math.min(400, (e.props.bodyColumns ?? 40) * 7.6 - 24))), false, true) : null
+      return (
+        <Box flexDirection="column" paddingX={2} paddingY={1} gap={1} backgroundColor={ink.bg}>
+          {wt && Svg && <Svg source={wt.svg} alt="Spec track" width={Math.round(Math.max(200, Math.min(400, (e.props.bodyColumns ?? 40) * 7.6 - 24)))} height={wt.H} />}
+          <Text size="footnote" weight="semibold" color={ink.fg} wrap="truncate-end">{current ? `Now · ${current.num} ${current.name}` : 'Now · no current spec'}</Text>
+          <Text size="caption" color={ink.muted} wrap="truncate-end">{`${openCount} open${d.next[0] ? ` · next: ${d.next[0]}` : ''}`}</Text>
+        </Box>
+      )
+    }
     const track = d.specs.length > 1 ? trackSvg(d.specs, ink, W, !trackDrawn) : null
     trackDrawn = true
 
@@ -179,7 +190,7 @@ export const register: Register = on => {
                 </Box>
               </Box>
             ))}
-            <Box flexDirection="row">
+            <Box flexDirection="row" flexWrap="wrap">
               <Button key="continue" label="Continue" variant="secondary" onPress={() => ask($, `Continue with the next task: "${d.next[0]}". When it is done, check it off in ${NEXT} (- [x]) and add any follow-up tasks as "- [ ]" lines in order.`)} />
             </Box>
           </Box>
@@ -195,7 +206,7 @@ export const register: Register = on => {
                 <Box flexGrow={1} flexShrink={1}>
                   <Button key={`fold:${s.title}`} plain onPress={() => void update($, open, o => ({ ...o, [s.title]: !isOpen }))}>
                     <Text color={ink.faint}>{isOpen ? '−  ' : '+  '}</Text>
-                    <Text weight="semibold" color={ink.fg}>{s.title}</Text>
+                    <Text weight="semibold" color={ink.fg} wrap="truncate-end">{s.title}</Text>
                   </Button>
                 </Box>
                 <Text size="caption" color={recs ? ink.accent : ink.faint} tabular>{recs ? `${recs}/${s.items.length} with recs` : `${s.items.length}`}</Text>

@@ -118,9 +118,9 @@ function job($: EngineInterface, label: string, argv: string[]) {
 
 const ask = ($: EngineInterface, text: string) => void $.clock.after(1, () => $.prompt.submit({ text, asUser: true }))
 
-async function openPane($: EngineInterface) {
+async function openPane($: EngineInterface, placement?: 'widget') {
   if (!G) await load($)
-  await $.ui.open({ id: PANE, title: TITLE })
+  await $.ui.open({ id: PANE, title: TITLE, ...(placement && { placement }) })
 }
 
 export const register: Register = on => {
@@ -129,9 +129,10 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'atlas' }, async $ => {
-    await openPane($)
-    return { text: 'Atlas opened in the side panel.' }
+  on('command.run', { command: 'atlas' }, async ($, e) => {
+    const float = e.args.trim() === 'float'
+    await openPane($, float ? 'widget' : undefined)
+    return { text: float ? 'Atlas floating.' : 'Atlas opened in the side panel.' }
   })
 
   // Light up what Claude touches. Paths outside the project are ignored.
@@ -178,6 +179,21 @@ export const register: Register = on => {
     const selected = cur && g.nodes.has(cur) ? cur : null
     const near = selected ? neighbours(g, selected) : []
     const pick = (p: string) => () => void update($, sel, () => p)
+
+    // the floating widget: a small thumbnail and one line, no buttons
+    if (e.props.placement === 'widget') {
+      const n = Object.values(t).filter(v => v === 'edit').length
+      const S = 220
+      const svg = Svg
+        ? drawConstellation({ g, pos: new Map(hubs(g, 60).map(x => [x.path, { x: 0, y: 0 }])), W: S, H: S, ink, colors, sel: null, touched: t, labelTop: 0, animate: false, project: '', labels: false, maxLinks: 120 })
+        : ''
+      return (
+        <Box flexDirection="column" alignItems="center" gap={1} padding={1} backgroundColor={ink.bg}>
+          {Svg && svg.length <= SVG_LIMIT && <Svg source={svg} alt="Constellation of the project's files" width={S} height={S} />}
+          <Text size="caption" color={ink.muted} wrap="truncate-end">{`${g.nodes.size} files · ${g.edges.length} links · ${n} edited`}</Text>
+        </Box>
+      )
+    }
 
     // the canvas is drawn at the panel's own width, so text in it stays at its true size
     const W = Math.round(Math.max(320, Math.min(760, (e.props.bodyColumns ?? 60) * 7.6 - 24)))
@@ -264,7 +280,7 @@ export const register: Register = on => {
           {icon(mode === 'stars' ? 'orbit' : 'graph', ink.accent, 20)}
           <Text size="title" weight="semibold" color={ink.fg}>Atlas</Text>
           <Box flexGrow={1} />
-          <Text size="caption" color={ink.faint} tabular>{`${g.nodes.size} files · ${g.edges.length} links`}</Text>
+          <Box flexShrink={1}><Text size="caption" color={ink.faint} tabular wrap="truncate-end">{`${g.nodes.size} files · ${g.edges.length} links`}</Text></Box>
         </Box>
         <Text size="footnote" color={ink.muted} wrap="wrap">
           {g.sources.length ? `From ${g.sources.join(' + ')}` : 'No index yet'}

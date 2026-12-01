@@ -102,7 +102,8 @@ function compactNow($: EngineInterface, file: string) {
   )
 }
 
-const openGit = ($: EngineInterface) => $.ui.open({ id: GIT_PANEL, title: 'Git' })
+const openGit = ($: EngineInterface, isFloat = false) =>
+  $.ui.open(isFloat ? { id: GIT_PANEL, title: 'Git', placement: 'widget' } : { id: GIT_PANEL, title: 'Git' })
 
 async function openPanel($: EngineInterface) {
   return $.ui.open({ id: PANEL, title: PANEL_TITLE })
@@ -129,6 +130,7 @@ export const register: Register = on => {
       name: 'git',
       description: 'Open the git panel: branch, open and stacked PRs, worktrees and what is safe to tidy up',
     })
+    await $.command.register({ name: 'pulse', description: 'Floating glance: branch, checks, prompt cache and context' })
     await $.command.register({ name: 'look', description: 'Monokai look for the whole app: /look on, /look off' })
     await loadQuick($).catch(() => undefined)
     void applyLook($).catch(() => undefined)
@@ -177,8 +179,8 @@ export const register: Register = on => {
     return { text: opened.isPlaced ? 'Cockpit panel opened.' : `The panel waits: ${opened.reason}` }
   })
 
-  on('command.run', { command: 'git' }, async $ => {
-    const opened = await openGit($)
+  on('command.run', { command: 'git' }, async ($, e) => {
+    const opened = await openGit($, e.args.trim() === 'float')
     return { text: opened.isPlaced ? 'Git panel opened.' : `The panel waits: ${opened.reason}` }
   })
 
@@ -295,7 +297,7 @@ export const register: Register = on => {
     )
 
     const buttons = (
-      <Box flexDirection="row" gap={1} flexShrink={0}>
+      <Box flexDirection="row" gap={1} flexWrap="wrap">
         {!e.props.isWorking && needsCompact && <Button key="compact" label={`Compact ${ctxPct}%`} variant="primary" hotkey="k" onPress={() => compactNow($, file)} />}
         {!e.props.isWorking && task && <Button key="continue" label="Continue" variant="primary" hotkey="c" onPress={() => void send($, continueText(task, file))} />}
         <Button key="gauge" label="Gauge" variant="secondary" hotkey="u" onPress={() => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined))} />
@@ -316,10 +318,8 @@ export const register: Register = on => {
               {code && sep}
               {session}
             </Box>
-            <Box flexDirection="row" gap={2} alignItems="center">
-              {upNext}
-              {buttons}
-            </Box>
+            <Box flexDirection="row" alignItems="center">{upNext}</Box>
+            {buttons}
           </Box>
         ) : (
           <Box flexDirection="row" alignItems="center" gap={2} {...bar}>

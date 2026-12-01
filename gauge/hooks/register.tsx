@@ -37,8 +37,8 @@ async function measure($: EngineInterface, detail: 'summary' | 'full') {
   await update($, version, v => v + 1)
 }
 
-async function open($: EngineInterface) {
-  await $.ui.open({ id: PANE, title: TITLE })
+async function open($: EngineInterface, placement?: 'widget') {
+  await $.ui.open({ id: PANE, title: TITLE, ...(placement && { placement }) })
   void $.clock.after(1, () => measure($, 'summary'))
   // the cache countdown moves once a minute while the pane is up
   if (!ticking) {
@@ -53,9 +53,10 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'gauge' }, async $ => {
-    await open($)
-    return { text: 'Gauge opened in the side panel.' }
+  on('command.run', { command: 'gauge' }, async ($, e) => {
+    const float = e.args.trim() === 'float'
+    await open($, float ? 'widget' : undefined)
+    return { text: float ? 'Gauge floating over the chat.' : 'Gauge opened in the side panel.' }
   })
 
   // One sample per finished turn: the pace line, and the cache clock's start.
@@ -110,10 +111,10 @@ export const register: Register = on => {
       <Box key={key} flexDirection="column">
         <Box flexDirection="row" gap={1} alignItems="center">
           {color && dot(color)}
-          <Box flexGrow={1} flexShrink={1}>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
             <Text color={ink.fg} wrap="truncate-start">{label}</Text>
           </Box>
-          <Text color={ink.muted} tabular>{value}</Text>
+          <Text color={ink.muted} wrap="truncate" tabular>{value}</Text>
         </Box>
         {share !== undefined && bar(share, color ?? ink.accent)}
       </Box>
@@ -151,6 +152,23 @@ export const register: Register = on => {
         s.loaded++
       }
       servers.set(tool.serverName, s)
+    }
+    if (e.props.placement === 'widget') {
+      const mini = ringSvg({ b, colors, ink, W: 96, tokensNow, window: u.context.window, pct, animate: false, tone, mini: true })
+      const lastAt = hist.length ? hist[hist.length - 1]!.at : null
+      const cl = lastAt === null ? null : TTL_MS - (now - lastAt)
+      const cacheLine = cl === null ? 'cache: no turn yet' : cl <= 0 ? 'cache expired' : `cache ${Math.ceil(cl / 60_000)} min left`
+      return (
+        <Box flexDirection="row" gap={2} alignItems="center" paddingX={2} paddingY={1} backgroundColor={ink.bg} flexGrow={1}>
+          {Svg && <Svg source={mini.svg} alt={`Context window ${pct}% used`} width={96} height={mini.H} />}
+          <Box flexDirection="column" flexShrink={1} minWidth={0}>
+            <Text size="heading" weight="semibold" color={tone} wrap="truncate">{`${pct}%`}</Text>
+            <Text size="footnote" color={ink.fg} wrap="truncate">{`${tokens(tokensNow)} of ${tokens(u.context.window)}`}</Text>
+            <Text size="footnote" color={ink.muted} wrap="truncate">{cacheLine}</Text>
+            {p && p.left !== null && <Text size="footnote" color={p.left <= 5 ? ink.hot : p.left <= 15 ? ink.warn : ink.muted} wrap="truncate">{`~${p.left} turns to ${b.autoCompactThreshold ? 'compaction' : 'full'}`}</Text>}
+          </Box>
+        </Box>
+      )
     }
     const advice = tips(b)
     const ago = Math.round((now - last.at) / 1000)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- **Floating widgets.** `/desk float`, `/atlas float`, `/gauge float` and `/git float` open a page as a small widget over the chat (desktop app) instead of a side-panel tab, each drawn as a glance: Desk shows the spec track and what is next, Atlas a constellation thumbnail, Gauge a small ring with the cache and turns left. New **`/pulse`**: a floating glance with the branch, ahead/behind, changes, PR checks, cache ring and context. Cockpit's cards have Float buttons.
+- **No more clipped buttons.** Cockpit's cards put their buttons on their own wrapping row under the name; the band's buttons wrap instead of running off the edge, and drop to their own row on narrow windows; Gauge's figures and Desk's section counts stay on screen by truncating the label.
+- Built as four parallel workers, one per mod, each with render tests for its widget.
+
 ## 0.9.0
 
 - **Monokai green, for the whole app.** Cockpit sets a look through the app's theme: Monokai's ground and text, its green as the accent, its pink, orange, yellow and purple for code and states, green-tinted bubbles for your messages and rounded tool rows. `/look off` hands the app its own colours back; `/look on` brings Monokai back. The mods' pages use the same palette.

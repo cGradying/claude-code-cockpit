@@ -22,21 +22,23 @@ export function catColors(b: SessionContextBreakdown, ink: Ink) {
 
 // The window as a ring: each category an arc, free space the track, a tick where compaction runs.
 // Draws itself in once (stroke-dashoffset) when `animate`.
-export function ringSvg(o: { b: SessionContextBreakdown; colors: Map<string, string>; ink: Ink; W: number; tokensNow: number; window: number; pct: number; animate: boolean; tone: string }) {
+export function ringSvg(o: { b: SessionContextBreakdown; colors: Map<string, string>; ink: Ink; W: number; tokensNow: number; window: number; pct: number; animate: boolean; tone: string; mini?: boolean }) {
   const { b, colors, ink, W } = o
-  const H = 196
+  const mini = o.mini === true
+  const H = mini ? 96 : 196
   const cx = W / 2
-  const cy = 100
-  const r = 78
+  const cy = H / 2 + (mini ? 0 : 2)
+  const r = mini ? 38 : 78
+  const sw = mini ? 10 : 14
   const C = 2 * Math.PI * r
   const used = b.categories.filter(c => c.kind !== 'free' && c.tokens > 0)
   const total = Math.max(1, b.rawMaxTokens)
   const out = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`,
-    `<style>text{font-family:${FONT}}.arc{transition:stroke-width .2s ease}.arc:hover{stroke-width:20}</style>`,
+    `<style>text{font-family:${FONT}}.arc{transition:stroke-width .2s ease}.arc:hover{stroke-width:${sw + 6}}</style>`,
     `<defs><filter id="gl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter></defs>`,
     `<circle cx="${cx}" cy="${cy}" r="${r - 16}" fill="${o.tone}" opacity=".08" filter="url(#gl)"/>`,
-    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ink.border}" stroke-width="14"/>`,
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ink.border}" stroke-width="${sw}"/>`,
   ]
   let at = 0
   used.forEach((c, i) => {
@@ -44,7 +46,7 @@ export function ringSvg(o: { b: SessionContextBreakdown; colors: Map<string, str
     const gap = len > 4 ? 1.6 : 0
     const dash = Math.max(0.5, len - gap)
     out.push(
-      `<circle class="arc" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors.get(c.name) ?? ink.muted}" stroke-width="14" stroke-dasharray="${o.animate ? `0 ${f1(C)}` : `${f1(dash)} ${f1(C)}`}" stroke-dashoffset="${f1(-at)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(`${c.name}: ${tokens(c.tokens)} (${((c.tokens / total) * 100).toFixed(1)}%)${c.isDeferred ? ', deferred' : ''}`)}</title>` +
+      `<circle class="arc" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${colors.get(c.name) ?? ink.muted}" stroke-width="${sw}" stroke-dasharray="${o.animate ? `0 ${f1(C)}` : `${f1(dash)} ${f1(C)}`}" stroke-dashoffset="${f1(-at)}" transform="rotate(-90 ${cx} ${cy})"><title>${esc(`${c.name}: ${tokens(c.tokens)} (${((c.tokens / total) * 100).toFixed(1)}%)${c.isDeferred ? ', deferred' : ''}`)}</title>` +
         (o.animate ? `<animate attributeName="stroke-dasharray" values="0 ${f1(C)};${f1(dash)} ${f1(C)}" begin="${f1(0.1 + i * 0.08)}s" dur=".8s" calcMode="spline" keyTimes="0;1" keySplines="${EASE}" fill="freeze"/>` : '') +
         `</circle>`,
     )
@@ -52,14 +54,14 @@ export function ringSvg(o: { b: SessionContextBreakdown; colors: Map<string, str
   })
   if (b.autoCompactThreshold) {
     const a = (b.autoCompactThreshold / total) * Math.PI * 2 - Math.PI / 2
-    const x1 = cx + Math.cos(a) * (r - 11)
-    const y1 = cy + Math.sin(a) * (r - 11)
-    const x2 = cx + Math.cos(a) * (r + 11)
-    const y2 = cy + Math.sin(a) * (r + 11)
+    const x1 = cx + Math.cos(a) * (r - sw * 0.8)
+    const y1 = cy + Math.sin(a) * (r - sw * 0.8)
+    const x2 = cx + Math.cos(a) * (r + sw * 0.8)
+    const y2 = cy + Math.sin(a) * (r + sw * 0.8)
     out.push(`<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${ink.warn}" stroke-width="2" stroke-linecap="round"><title>Auto-compaction at ${tokens(b.autoCompactThreshold)}</title></line>`)
   }
-  out.push(`<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="30" font-weight="650" letter-spacing="-.5" fill="${ink.fg}">${tokens(o.tokensNow)}</text>`)
-  out.push(`<text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="12" fill="${ink.muted}">of ${tokens(o.window)} · <tspan fill="${o.tone}" font-weight="600">${o.pct}%</tspan></text>`)
+  if (!mini) out.push(`<text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="30" font-weight="650" letter-spacing="-.5" fill="${ink.fg}">${tokens(o.tokensNow)}</text>`)
+  if (!mini) out.push(`<text x="${cx}" y="${cy + 18}" text-anchor="middle" font-size="12" fill="${ink.muted}">of ${tokens(o.window)} · <tspan fill="${o.tone}" font-weight="600">${o.pct}%</tspan></text>`)
   out.push('</svg>')
   return { svg: out.join(''), H }
 }

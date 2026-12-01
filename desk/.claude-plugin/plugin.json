@@ -1,6 +1,6 @@
 {
   "name": "desk",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A planning sidebar for docs-first projects: spec status, every open question by section, the latest decisions, and one-press grilling, logging and status prompts. Reads docs/core/open-questions.md and decisions.md.",
   "author": {
     "name": "cGradying"

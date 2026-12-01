@@ -53,3 +53,19 @@ test('desk draws the track, the current spec and the open questions on every sur
     await ui.unmount()
   }
 })
+
+test('desk widget placement draws a compact glance without buttons', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'desk' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.root', () => ({ value: '/p' }))
+  on('config.list', () => ({ value: [] }))
+  on('fs.exists', (_, e) => ({ value: !e.path.endsWith('NEXT.md') }))
+  on('fs.read', (_, e) => ({ value: e.path.endsWith('open-questions.md') ? OPEN_Q : DECISIONS }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'desk', args: 'float' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } })
+  expect((await ui.find({ type: 'Text', text: /messaging guide/ }))?.text).toContain('messaging guide')
+  expect(await ui.find({ type: 'Text', text: /Next round/ })).toBeFalsy()
+  await ui.unmount()
+})

@@ -49,3 +49,20 @@ test('atlas draws the graph and the constellation without a refusal', async ($, 
     await ui.unmount()
   }
 })
+
+test('atlas draws a compact glance as a floating widget', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'atlas' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.root', () => ({ value: '/p' }))
+  on('config.list', () => ({ value: [] }))
+  on('fs.exists', (_, e) => ({ value: e.path.endsWith('graph.json') }))
+  on('fs.read', () => ({ value: JSON.stringify(GRAPH) }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'atlas', args: 'float' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget' } })
+  expect((await ui.find({ type: 'Text', text: /6 files/ }))?.text).toContain('6 files')
+  expect(await ui.find({ type: 'Button', key: 'v:graph' })).toBeFalsy()
+  await ui.unmount()
+})
