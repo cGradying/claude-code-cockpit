@@ -289,6 +289,13 @@ export const register: Register = on => {
       </Box>
     )
 
+    // Buttons as one-row text chips: the app's native buttons are taller than a row of the band, so a
+    // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
+    const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) => (
+      <Button key={key} plain hotkey={hotkey} onPress={onPress}>
+        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
+      </Button>
+    )
     // the next task gets its own line only when there is one
     const upNext = task && (
       <Box flexDirection="row" gap={1} alignItems="center">
@@ -298,16 +305,16 @@ export const register: Register = on => {
             <Text color={ink.fg}>{task}</Text>
           </Text>
         </Box>
-        {!e.props.isWorking && <Button key="continue" label="Continue" variant="primary" hotkey="c" onPress={() => void send($, continueText(task, file))} />}
+        {!e.props.isWorking && chip('continue', 'Continue', 'c', () => void send($, continueText(task, file)), true)}
       </Box>
     )
 
     const buttons = (
       <Box flexDirection="row" gap={1} flexWrap="wrap">
-        {!e.props.isWorking && needsCompact && <Button key="compact" label={`Compact ${ctxPct}%`} variant="primary" hotkey="k" onPress={() => compactNow($, file)} />}
-        <Button key="gauge" label="Gauge" variant="secondary" hotkey="u" onPress={() => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined))} />
-        <Button key="git" label="Git" variant="secondary" hotkey="g" onPress={() => void openGit($)} />
-        <Button key="details" label="Mods" variant="secondary" hotkey="d" onPress={() => void openPanel($)} />
+        {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
+        {chip('gauge', 'Gauge', 'u', () => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined)))}
+        {chip('git', 'Git', 'g', () => void openGit($))}
+        {chip('details', 'Mods', 'd', () => void openPanel($))}
       </Box>
     )
 
