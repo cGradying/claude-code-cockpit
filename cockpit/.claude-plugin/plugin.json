@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "Monokai green for the whole app, a status bar above the prompt (branch, ahead/behind, changes, PR checks, cache ring, context capsule), and a manager page that opens every other mod on its own page; guards.",
   "author": {
     "name": "cGradying"

@@ -14,6 +14,8 @@ const panel = atom({ plugin: 'savvy-progress', key: 'panel' } as const, {
 })
 const now = atom({ plugin: 'savvy-progress', key: 'now' } as const, 0)
 
+// cockpit patch: cockpit (which depends on this plugin) draws the steps bar; flip to show this row again.
+const COCKPIT_DRAWS_STEPS = true as boolean
 const TOOL = 'mcp__savvy-progress__progress'
 const STEP_TOOL = 'mcp__savvy-progress__step'
 const PANE = 'savvy-agents'
@@ -1027,7 +1029,8 @@ export const register: Register = (on, options) => {
     // cockpit patch: stack above whatever other plugins draw in this slot instead of replacing it.
     const below = await next(e)
     const f = await read($, flow)
-    if (f === null || e.props.hasSurvey) return below
+    // cockpit patch: the cockpit bar draws the task steps inside itself, so this row stays out of the way.
+    if (f === null || e.props.hasSurvey || COCKPIT_DRAWS_STEPS) return below
 
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui

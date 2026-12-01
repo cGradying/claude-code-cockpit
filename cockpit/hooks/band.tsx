@@ -29,6 +29,9 @@ const tasks = atom({ plugin: 'cockpit', key: 'tasks' } as const, [])
 const router = atom({ plugin: 'cockpit', key: 'router' } as const, null)
 const quick = atom({ plugin: 'cockpit', key: 'quick' } as const, [])
 const git = atom({ plugin: 'cockpit', key: 'git' } as const, null)
+// savvy-progress's own state, read only: its task steps are drawn inside the bar, not on a row of their own.
+const savvyFlow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
+const savvyAgents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
 
 // Read once per load: the repo's web address and where compaction runs (a share of the window).
 let repoUrl: string | null | undefined
@@ -194,6 +197,8 @@ export const register: Register = on => {
     const at = await read($, lastAt)
     const task = await read($, next)
     const g = await read($, git)
+    const flow = await read($, savvyFlow)
+    const crew = (await read($, savvyAgents)).length
     const usage = await $.session.usage()
     const now = await $.clock.now()
     const limit = (kind: string) => usage.rateLimits.find(r => r.kind === kind)?.percentUsed
@@ -309,6 +314,37 @@ export const register: Register = on => {
       </Box>
     )
 
+    // The task's steps, while a /savvy-flow runs: a bar, the title and how far along it is.
+    const steps = flow && !flow.isFinished && (() => {
+      const frac = flow.total ? Math.min(1, flow.done / flow.total) : 0
+      const where =
+        flow.phase === 'plan' ? 'planning'
+        : flow.phase === 'design' ? 'designing'
+        : flow.total ? `${flow.done}/${flow.total} steps`
+        : `${flow.running} running`
+      const stepsSvg = (w: number) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">` +
+        `<rect x=".5" y=".5" width="${w - 1}" height="9" rx="4.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
+        `<rect x="1.5" y="1.5" width="${Math.max(frac > 0 ? 6 : 0, (w - 3) * frac).toFixed(1)}" height="7" rx="3.5" fill="${ink.accent}"/>` +
+        `</svg>`
+      const cells = 12
+      const filled = Math.round(cells * frac)
+      return (
+        <Box flexDirection="row" gap={1} alignItems="center">
+          {Svg ? (
+            <Svg source={stepsSvg(110)} alt={`${flow.title}: ${where}`} width={110} height={10} />
+          ) : (
+            <Text color={ink.accent}>{'█'.repeat(filled)}<Text color={ink.border}>{'░'.repeat(cells - filled)}</Text></Text>
+          )}
+          <Box flexShrink={1} minWidth={8}>
+            <Text wrap="truncate-end" color={ink.fg} weight="semibold">{flow.title}</Text>
+          </Box>
+          <Text color={ink.muted} tabular>{where}</Text>
+          {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
+        </Box>
+      )
+    })()
+
     const buttons = (
       <Box flexDirection="row" columnGap={1} flexWrap="wrap">
         {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
@@ -329,6 +365,7 @@ export const register: Register = on => {
             {code && sep}
             {session}
           </Box>
+          {steps}
           {upNext}
         </Box>
         <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">

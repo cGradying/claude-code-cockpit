@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- **Task steps in the bar.** While a `/savvy-flow` runs, the bar gets a line with a green steps bar, the task title and how far along it is (`3/7 steps`, or planning / designing), plus an **N agents** chip that opens the agents panel. savvy-progress no longer draws its own row above the prompt, so there is one bar, not two. The line goes away when the flow finishes.
+
 ## 0.11.1
 
 - **A tighter button row** under the bar: chips have one space of padding instead of two, one column between them, and the Replay hint and its chip sit closer, so the row fits on one line in a narrower window.

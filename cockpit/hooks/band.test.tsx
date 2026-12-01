@@ -187,6 +187,36 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await ui.find({ key: 'gauge' })).toBeDefined()
   })
 
+  test(`${surface} band: a running /savvy-flow shows its steps inside the bar`, async ($, on) => {
+    const { clock, commands } = engine(on, 30)
+    const flow = { title: 'Backups and deletes', total: 7, done: 3, running: 1, phase: 'delegate', isFinished: false, tasks: [] }
+    const agents = [{ id: 'a1' }, { id: 'a2' }]
+    on('state.get', (_, e, next) => {
+      const ref = e as unknown as { plugin: string; key: string }
+      if (ref.plugin === 'savvy-progress' && ref.key === 'flow') return { value: { value: flow, version: 1 } } as never
+      if (ref.plugin === 'savvy-progress' && ref.key === 'agents') return { value: { value: agents, version: 1 } } as never
+      return next(e)
+    })
+    await start($)
+    await clock.settle()
+    const ui = await band($, surface)
+    const tree = await text(ui)
+    expect(tree).toContain('Backups and deletes')
+    expect(tree).toContain('3/7 steps')
+    await ui.press({ key: 'agents' })
+    await clock.settle()
+    expect(commands.some(c => c.startsWith('agents-info'))).toBe(true)
+  })
+
+  test(`${surface} band: no steps line without a running flow`, async ($, on) => {
+    const { clock } = engine(on, 30)
+    await start($)
+    await clock.settle()
+    const tree = await text(await band($, surface))
+    expect(tree).not.toContain('steps')
+    expect(tree).not.toContain('agents')
+  })
+
   test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {
     const { clock } = engine(on, 36)
     await start($, 18 * 60)
