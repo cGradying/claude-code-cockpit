@@ -1,4 +1,4 @@
-// The shared look of the janvin mods: graphite ground, one violet accent, soft pastels for categories.
+// The shared look of the janvin mods: Monokai, led by its green, with Monokai's hues for categories.
 // Each mod ships its own copy of this file (mods install alone), so keep the copies identical.
 
 export type Ink = {
@@ -20,36 +20,36 @@ export type Ink = {
 
 export const DARK: Ink = {
   isLight: false,
-  bg: '#1b1b20',
-  surface: '#222228',
-  raised: '#2a2a32',
-  border: '#33333c',
-  fg: '#e2e1ea',
-  muted: '#a09fae',
-  faint: '#6c6b7a',
-  accent: '#a78bfa',
-  good: '#7dd3a8',
-  warn: '#f2c46d',
-  hot: '#f4849a',
-  info: '#7cc4f5',
-  cats: ['#a78bfa', '#7cc4f5', '#7dd3a8', '#f2c46d', '#f49b6c', '#f4849a', '#c4b5fd', '#67e8f9', '#bef264', '#e9a6f5', '#a3a3b8'],
+  bg: '#1e1f1c',
+  surface: '#272822',
+  raised: '#32332c',
+  border: '#3e3d32',
+  fg: '#f8f8f2',
+  muted: '#b4b09a',
+  faint: '#75715e',
+  accent: '#a6e22e',
+  good: '#a6e22e',
+  warn: '#e6db74',
+  hot: '#f92672',
+  info: '#66d9ef',
+  cats: ['#a6e22e', '#66d9ef', '#fd971f', '#ae81ff', '#e6db74', '#f92672', '#78dce8', '#c3e88d', '#ff9e64', '#b4a7f5', '#a59f85'],
 }
 
 export const LIGHT: Ink = {
   isLight: true,
-  bg: '#fbfaf8',
-  surface: '#f3f1ee',
-  raised: '#ebe8e3',
-  border: '#dedad3',
-  fg: '#25232c',
-  muted: '#625f6e',
-  faint: '#9a96a3',
-  accent: '#6d4fd8',
-  good: '#1f8a5b',
-  warn: '#9a6400',
-  hot: '#c2345a',
-  info: '#1f6fb2',
-  cats: ['#6d4fd8', '#1f6fb2', '#1f8a5b', '#9a6400', '#c2570c', '#c2345a', '#8b5cf6', '#0e7490', '#4d7c0f', '#a21caf', '#57534e'],
+  bg: '#f4f3ec',
+  surface: '#f9f8f3',
+  raised: '#ecebe2',
+  border: '#dad7c9',
+  fg: '#272822',
+  muted: '#55524a',
+  faint: '#8a8672',
+  accent: '#4d7c0f',
+  good: '#4d7c0f',
+  warn: '#8a6d00',
+  hot: '#c2185b',
+  info: '#0b7285',
+  cats: ['#4d7c0f', '#0b7285', '#c2570c', '#6d28d9', '#8a6d00', '#c2185b', '#0e7490', '#3f6212', '#b45309', '#5b21b6', '#57534e'],
 }
 
 export const pickInk = (rows: { key: string; value?: unknown }[]) => (String(rows.find(r => r.key === 'theme')?.value ?? 'dark').includes('light') ? LIGHT : DARK)

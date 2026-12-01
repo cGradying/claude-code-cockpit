@@ -91,6 +91,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(sent[0]).toContain(NEXT)
   })
 
+  test(`${surface} band: a status bar with the branch, how far ahead, and the changes`, async ($, on) => {
+    const { clock } = engine(on, 30)
+    await start($, 60)
+    await clock.settle()
+    const tree = await text(await band($, surface))
+    expect(tree).toContain('claude/feat')
+    expect(tree).toContain('↑1 ↓0')
+    expect(tree).toContain('±2')
+  })
+
   test(`${surface} band: a limit appears on the line once it passes 60%`, async ($, on) => {
     const { clock } = engine(on, 30, { five: 71, week: 91 })
     await start($)
@@ -184,7 +194,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }
     // the numbers moved to Gauge and the tasks to Desk
     for (const word of ['Prompt cache', '$0.21', 'Write PLAN-2.md']) expect(tree).not.toContain(word)
-    expect(tree).toContain('#1b1b20') // graphite ground by default
+    expect(tree).toContain('#1e1f1c') // Monokai ground by default
   })
 
   test(`${surface} panel: follows the light theme`, async ($, on) => {
@@ -193,8 +203,8 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await start($)
     await clock.settle()
     const tree = await text(await panel($, surface))
-    expect(tree).toContain('#fbfaf8')
-    expect(tree).toContain('#6d4fd8')
+    expect(tree).toContain('#f4f3ec')
+    expect(tree).toContain('#4d7c0f')
   })
 
   test(`${surface} panel: its buttons run the mods' own commands`, async ($, on) => {

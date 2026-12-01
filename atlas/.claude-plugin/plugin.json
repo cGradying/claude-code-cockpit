@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Your files as an animated Obsidian-style graph or a constellation (radial folder tree with bundled links), from graphify + codegraph, with the files Claude read or edited lit up.",
   "author": {
     "name": "cGradying"

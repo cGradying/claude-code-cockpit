@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- **Monokai green, for the whole app.** Cockpit sets a look through the app's theme: Monokai's ground and text, its green as the accent, its pink, orange, yellow and purple for code and states, green-tinted bubbles for your messages and rounded tool rows. `/look off` hands the app its own colours back; `/look on` brings Monokai back. The mods' pages use the same palette.
+- **The band is a status bar.** Branch, `↑ahead ↓behind`, `±changes`, the branch's pull request with a checks dot, a GitHub link, then the cache ring and context capsule, the next task and the buttons. Git is re-read every 30 seconds and `gh` every 3 minutes.
+- The capsule's tick sits where auto-compaction really runs, read from the session, not at a fixed 70%.
+- Review fixes: Gauge no longer asks for a breakdown forever when none comes; Atlas draws the largest budget that fits the engine's limit and keeps selected and lit files; a newly lit file no longer reshuffles the map; ring arcs no longer flash before drawing in; subagent turns no longer reset Gauge's cache clock; root files share one group in the constellation; the working ring is the accent colour; the band's old second palette is gone.
+
 ## 0.8.0
 
 - **One look across the mods**: a graphite ground, one violet accent, soft pastels for folders and categories, real type sizes, native buttons, rounded cards, and drawn icons in place of text glyphs. It follows the app's light theme.

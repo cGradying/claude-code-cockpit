@@ -12,16 +12,14 @@ import {
   cacheTone,
   continueText,
   firstOpen,
-  heat,
-  isLightTheme,
-  palette,
-  tint,
   nextFile,
   openTasks,
   projectRoot,
 } from './shared'
 import type { Quick } from '../types'
-import { FONT, pickInk } from './ink'
+import { refresh as refreshGit, GH_FRESH_MS } from './git'
+import { FONT, iconSvg, pickInk } from './ink'
+import { applyLook } from './look'
 
 const lastAt = atom({ plugin: 'cockpit', key: 'lastAt' } as const, null)
 const tick = atom({ plugin: 'cockpit', key: 'tick' } as const, 0)
@@ -30,6 +28,24 @@ const tasks = atom({ plugin: 'cockpit', key: 'tasks' } as const, [])
 // null: 9router never answered this session, so it stays hidden
 const router = atom({ plugin: 'cockpit', key: 'router' } as const, null)
 const quick = atom({ plugin: 'cockpit', key: 'quick' } as const, [])
+const git = atom({ plugin: 'cockpit', key: 'git' } as const, null)
+
+// Read once per load: the repo's web address and where compaction runs (a share of the window).
+let repoUrl: string | null | undefined
+let compactPct: number | null = null
+let ghAt = 0
+
+async function learn($: EngineInterface) {
+  if (repoUrl === undefined) {
+    const r = await $.process.run(['git', 'remote', 'get-url', 'origin'], { timeoutMs: 5_000 }).catch(() => null)
+    const url = r && r.exitCode === 0 ? r.stdout.trim() : ''
+    const m = /github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/.exec(url)
+    repoUrl = m ? `https://github.com/${m[1]}` : null
+  }
+  const u = await $.session.usage({ breakdown: 'summary', columns: 80 }).catch(() => null)
+  const b = u?.context.breakdown
+  compactPct = b?.autoCompactThreshold && b.rawMaxTokens ? (b.autoCompactThreshold / b.rawMaxTokens) * 100 : null
+}
 
 async function loadQuick($: EngineInterface) {
   const root = projectRoot(await $.session.root())
@@ -41,6 +57,10 @@ async function loadQuick($: EngineInterface) {
 
 async function pulse($: EngineInterface) {
   await update($, tick, n => n + 1)
+  const at = await $.clock.now()
+  const withGh = at - ghAt > GH_FRESH_MS
+  if (withGh) ghAt = at
+  void refreshGit($, withGh).catch(() => undefined)
   const isUp = await $.http
     .fetch(ROUTER_URL)
     .then(r => r.status < 500)
@@ -109,7 +129,10 @@ export const register: Register = on => {
       name: 'git',
       description: 'Open the git panel: branch, open and stacked PRs, worktrees and what is safe to tidy up',
     })
+    await $.command.register({ name: 'look', description: 'Monokai look for the whole app: /look on, /look off' })
     await loadQuick($).catch(() => undefined)
+    void applyLook($).catch(() => undefined)
+    void learn($).catch(() => undefined)
     void pulse($)
     $.clock.every(30_000, () => void pulse($))
 
@@ -119,6 +142,7 @@ export const register: Register = on => {
   let warnedCompact = false
   on('turn.complete', async ($, e, nextHook) => {
     const pct = (await $.session.usage()).context.percent ?? 0
+    if (e.agentId === undefined) void learn($).catch(() => undefined)
     if (pct >= COMPACT_AT && !warnedCompact) $.ui.toast(`Context at ${pct}%: compact soon. Gauge (/gauge) has a Compact button that keeps the plan.`)
     warnedCompact = pct >= COMPACT_AT
 
@@ -158,6 +182,7 @@ export const register: Register = on => {
     return { text: opened.isPlaced ? 'Git panel opened.' : `The panel waits: ${opened.reason}` }
   })
 
+  // The status bar above the prompt: where the code stands, then the session, then what to do next.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, nextHook) => {
     if (e.props.hasSurvey) return nextHook(e)
 
@@ -166,11 +191,11 @@ export const register: Register = on => {
     await read($, tick) // the 30-second pulse redraws the countdown
     const at = await read($, lastAt)
     const task = await read($, next)
+    const g = await read($, git)
     const usage = await $.session.usage()
     const now = await $.clock.now()
     const limit = (kind: string) => usage.rateLimits.find(r => r.kind === kind)?.percentUsed
     const file = nextFile(await $.session.root())
-
     const cache = cacheTone({ isWorking: e.props.isWorking, left: at === null ? null : TTL_MS - (now - at) })
     const ctxPct = usage.context.percent
     const needsCompact = (ctxPct ?? 0) >= COMPACT_AT
@@ -178,29 +203,35 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
     const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
+    const Link = 'Link' in ui ? ui.Link : null
     const ink = pickInk(await $.config.list().catch(() => []))
-    const pal = palette(isLightTheme(await $.config.list().catch(() => [])))
     const five = limit('five_hour')
     const week = limit('seven_day')
     const tone = (pct?: number) => (pct === undefined ? ink.good : pct >= 85 ? ink.hot : pct >= COMPACT_AT ? ink.warn : ink.good)
     const cacheColor = cache.color === 'hot' ? ink.hot : cache.color === 'warn' ? ink.warn : cache.label === 'working' ? ink.accent : ink.good
+    const ctxText = usage.context.tokens === undefined ? 'context' : `${(usage.context.tokens / 1000).toFixed(1)}k · ${ctxPct ?? 0}%`
 
-    // The context as a capsule: the fill, a tick where compacting is due, the figure inside.
+    // the branch's pull request and its checks, when gh knows them
+    const pr = g?.prs?.find(p => p.head === g.branch) ?? null
+    const ci = pr ? pr.checks : null
+    const ciColor = ci === 'pass' ? ink.good : ci === 'fail' ? ink.hot : ci === 'pending' ? ink.warn : ink.faint
+    const dirty = g ? g.staged + g.changed + g.untracked : 0
+
+    // The context as a capsule: the fill, a tick where auto-compaction runs, the figure inside.
     const capsule = (w: number) => {
       const pct = Math.max(0, Math.min(100, ctxPct ?? 0))
       const fillW = Math.max(pct > 0 ? 8 : 0, ((w - 4) * pct) / 100)
-      const tick = 2 + ((w - 4) * COMPACT_AT) / 100
-      const label = usage.context.tokens === undefined ? 'context' : `${(usage.context.tokens / 1000).toFixed(1)}k · ${pct}%`
+      const tick = compactPct === null ? null : 2 + ((w - 4) * Math.min(100, compactPct)) / 100
       return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="20" viewBox="0 0 ${w} 20">` +
         `<rect x=".5" y=".5" width="${w - 1}" height="19" rx="9.5" fill="${ink.surface}" stroke="${ink.border}"/>` +
-        `<rect x="2" y="2" width="${fillW.toFixed(1)}" height="16" rx="8" fill="${tone(ctxPct)}" opacity=".85"/>` +
-        `<line x1="${tick.toFixed(1)}" y1="4" x2="${tick.toFixed(1)}" y2="16" stroke="${ink.warn}" stroke-width="1.5" stroke-linecap="round" opacity=".9"/>` +
-        `<text x="${w - 9}" y="14" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${ink.fg}" paint-order="stroke" stroke="${ink.surface}" stroke-width="3">${label}</text>` +
+        `<rect x="2" y="2" width="${fillW.toFixed(1)}" height="16" rx="8" fill="${tone(ctxPct)}" opacity=".9"/>` +
+        (tick === null ? '' : `<line x1="${tick.toFixed(1)}" y1="4" x2="${tick.toFixed(1)}" y2="16" stroke="${ink.warn}" stroke-width="1.5" stroke-linecap="round"/>`) +
+        `<text x="${w - 9}" y="14" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${ink.fg}" paint-order="stroke" stroke="${ink.surface}" stroke-width="3">${ctxText}</text>` +
         `</svg>`
       )
     }
-    // The prompt cache's hour as a ring that empties; a spinner-like full ring while working.
+    // The prompt cache's hour as a ring that empties.
     const ring = () => {
       const C = 2 * Math.PI * 7
       return (
@@ -210,12 +241,30 @@ export const register: Register = on => {
         `</svg>`
       )
     }
+    const dot = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${color}"/></svg>`
+    const sep = <Text color={ink.border}>│</Text>
 
-    const stats = Svg ? (
+    // where the code stands: branch, ahead/behind, changes, the PR's checks, a link to the repo
+    const code = g && g.error === null && g.branch && (
+      <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+        {Svg && <Svg source={iconSvg('link', ink.accent, 14)} alt="" width={14} height={14} />}
+        <Text size="footnote" weight="semibold" color={ink.fg}>{g.branch}</Text>
+        {(g.ahead > 0 || g.behind > 0) && <Text size="footnote" color={ink.muted} tabular>{`↑${g.ahead} ↓${g.behind}`}</Text>}
+        {dirty > 0 && <Text size="footnote" color={ink.warn} tabular>{`±${dirty}`}</Text>}
+        {pr && (
+          <Box flexDirection="row" gap={1} alignItems="center">
+            {Svg ? <Svg source={dot(ciColor)} alt={`checks ${ci}`} width={10} height={10} /> : <Text color={ciColor}>●</Text>}
+            {Link && repoUrl ? <Link href={`${repoUrl}/pull/${pr.number}`} text={`#${pr.number}`} /> : <Text size="footnote" color={ink.muted}>{`#${pr.number}`}</Text>}
+          </Box>
+        )}
+        {Link && repoUrl && <Link key="gh" href={repoUrl} text="GitHub" />}
+      </Box>
+    )
+
+    const session = Svg ? (
       <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
         <Svg source={ring()} alt={`Prompt cache: ${cache.label}`} width={20} height={20} />
         <Text size="footnote" weight="semibold" color={cacheColor}>{cache.label}</Text>
-        <Box width={1} />
         <Svg source={capsule(150)} alt={`Context ${ctxPct ?? 0}% used`} width={150} height={20} />
         {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
         {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
@@ -223,16 +272,16 @@ export const register: Register = on => {
       </Box>
     ) : (
       <Box flexDirection="row" gap={2} flexShrink={0}>
-        <Text bold color={tint(cache.color, pal)}>{`${cache.glyph} ${cache.label}`}</Text>
+        <Text bold color={cacheColor}>{`${cache.glyph} ${cache.label}`}</Text>
         {usage.context.tokens !== undefined && (
           <Text>
             <Text dimColor>ctx </Text>
-            <Text color={tint(heat(ctxPct), pal)}>{`${(usage.context.tokens / 1000).toFixed(1)}k${ctxPct !== undefined && ctxPct >= 60 ? ` ${ctxPct}%` : ''}`}</Text>
+            <Text color={(ctxPct ?? 0) >= 60 ? tone(ctxPct) : undefined}>{`${(usage.context.tokens / 1000).toFixed(1)}k${ctxPct !== undefined && ctxPct >= 60 ? ` ${ctxPct}%` : ''}`}</Text>
           </Text>
         )}
-        {five !== undefined && five >= 60 && <Text color={tint(heat(five), pal)}>{`5h ${Math.round(five)}%`}</Text>}
-        {week !== undefined && week >= 60 && <Text color={tint(heat(week), pal)}>{`wk ${Math.round(week)}%`}</Text>}
-        {isUp === false && <Text color={pal.hot}>9router down</Text>}
+        {five !== undefined && five >= 60 && <Text color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
+        {week !== undefined && week >= 60 && <Text color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
+        {isUp === false && <Text color={ink.hot}>9router down</Text>}
       </Box>
     )
 
@@ -255,21 +304,29 @@ export const register: Register = on => {
       </Box>
     )
 
-    // Wide: one row. Narrow: the stats on their own row so the task and buttons keep room.
-    const isNarrow = (e.props.bodyColumns ?? 120) < 72
+    // Wide: one bar. Narrow: code and session on top, the task and buttons below.
+    const isNarrow = (e.props.bodyColumns ?? 120) < 96
+    const bar = Svg ? { borderStyle: 'round', borderColor: ink.border, backgroundColor: ink.surface, paddingX: 1 } : {}
     return (
       <Box flexDirection="column">
         {isNarrow ? (
-          <Box flexDirection="column">
-            {stats}
-            <Box flexDirection="row" gap={2}>
+          <Box flexDirection="column" {...bar}>
+            <Box flexDirection="row" gap={2} alignItems="center" flexWrap="wrap">
+              {code}
+              {code && sep}
+              {session}
+            </Box>
+            <Box flexDirection="row" gap={2} alignItems="center">
               {upNext}
               {buttons}
             </Box>
           </Box>
         ) : (
-          <Box flexDirection="row" alignItems="center" gap={3}>
-            {stats}
+          <Box flexDirection="row" alignItems="center" gap={2} {...bar}>
+            {code}
+            {code && sep}
+            {session}
+            {sep}
             {upNext}
             {buttons}
           </Box>

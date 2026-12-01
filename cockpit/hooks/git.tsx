@@ -12,7 +12,7 @@ const git = atom({ plugin: 'cockpit', key: 'git' } as const, null)
 const fold = atom({ plugin: 'cockpit', key: 'gitOpen' } as const, {})
 
 const FRESH_MS = 60_000 // git state is re-read at most this often while the panel is drawn
-const GH_FRESH_MS = 180_000 // gh asks the network, so less often
+export const GH_FRESH_MS = 180_000 // gh asks the network, so less often
 
 let inflight = false
 let lastSent = { text: '', at: 0 }
@@ -27,7 +27,7 @@ async function sh($: EngineInterface, argv: string[], timeoutMs = 20_000): Promi
 }
 
 // Reads the repo the session is in. Never changes anything: every change goes through Claude, as a prompt.
-async function refresh($: EngineInterface, withGh: boolean) {
+export async function refresh($: EngineInterface, withGh: boolean) {
   if (inflight) return
   inflight = true
   try {

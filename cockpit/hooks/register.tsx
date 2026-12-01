@@ -3,6 +3,7 @@ import type { Register } from 'claude-code'
 import { register as band } from './band'
 import { register as git } from './git'
 import { register as guards } from './guards'
+import { register as look } from './look'
 import { register as panel } from './panel'
 
 // A plugin has one hooks module and may not hook the same event twice without a matcher,
@@ -12,4 +13,5 @@ export const register: Register = (on, options) => {
   panel(on)
   git(on)
   guards(on, options)
+  look(on)
 }
