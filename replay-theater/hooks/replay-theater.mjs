@@ -252,16 +252,22 @@ export function register(on, options) {
     if (state.isOpen && state.inBand) return stack(await replayView($, e, true));
     if (!state.replay.length || state.isOpen) return below;
     const ink = await inkOf($);
-    // One row: a green play mark, how many edits, which files, and a chip that opens the replay.
+    // One row: a green play mark, how many edits, which files, and a button that opens the replay.
+    // cockpit patch: on desktop the button is quiet accent text at the row's right end, like the
+    // cockpit's page buttons; the terminal keeps its hotkey chip.
+    const open = Svg
+      ? Button({ key: "open-replay", plain: true, onPress: () => openReplay($),
+          children: Text({ size: "footnote", weight: "semibold", color: ink.accent, children: "Replay" }) })
+      : Button({ key: "open-replay", plain: true, hotkey: "r", onPress: () => openReplay($),
+          children: Text({ weight: "semibold", color: ink.bg, backgroundColor: ink.accent, children: " Replay " }) });
     return stack(Box({
       flexDirection: "row", alignItems: "center", gap: 1,
       children: [
         Svg ? Svg({ source: playSvg(ink.accent), alt: "", width: 14, height: 14 }) : Text({ color: ink.accent, children: "▶" }),
         Text({ size: "footnote", weight: "semibold", color: ink.fg, children: hintText() }),
-        Text({ size: "footnote", color: ink.faint, wrap: "truncate-end", children: hintFiles() }),
-        Box({ width: 1 }),
-        Button({ key: "open-replay", plain: true, hotkey: "r", onPress: () => openReplay($),
-          children: Text({ weight: "semibold", color: ink.bg, backgroundColor: ink.accent, children: " Replay " }) }),
+        Box({ flexShrink: 1, minWidth: 8, children: Text({ size: "footnote", color: ink.faint, wrap: "truncate-end", children: hintFiles() }) }),
+        Svg ? Box({ flexGrow: 1 }) : Box({ width: 1 }),
+        open,
       ],
     }));
   });

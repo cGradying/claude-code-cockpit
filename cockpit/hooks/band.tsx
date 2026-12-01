@@ -272,10 +272,10 @@ export const register: Register = on => {
       )
     }
     // The prompt cache's hour as a ring that empties.
-    const ring = () => {
+    const ring = (size = 20) => {
       const C = 2 * Math.PI * 7
       return (
-        `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">` +
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 20 20">` +
         `<circle cx="10" cy="10" r="7" fill="none" stroke="${ink.border}" stroke-width="2.5"/>` +
         `<circle cx="10" cy="10" r="7" fill="none" stroke="${cacheColor}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(Math.max(0.02, cache.frac) * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 10 10)"/>` +
         `</svg>`
@@ -332,11 +332,18 @@ export const register: Register = on => {
 
     // Buttons as one-row text chips: the app's native buttons are taller than a row of the band, so a
     // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
-    const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) => (
-      <Button key={key} plain hotkey={hotkey} onPress={onPress}>
-        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
-      </Button>
-    )
+    // Terminal: one-row chips with a hotkey each. Desktop: quiet text buttons, no badges; the one
+    // primary action (Continue, Compact) is the only accent.
+    const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) =>
+      Svg ? (
+        <Button key={key} plain onPress={onPress}>
+          <Text size="footnote" weight={isMain ? 'semibold' : 'medium'} color={isMain ? ink.accent : ink.muted}>{label}</Text>
+        </Button>
+      ) : (
+        <Button key={key} plain hotkey={hotkey} onPress={onPress}>
+          <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
+        </Button>
+      )
     const session = Svg ? (
       <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
         <Svg source={ring()} alt={`Prompt cache: ${cache.label}`} width={20} height={20} />
@@ -422,23 +429,57 @@ export const register: Register = on => {
       </Box>
     )
 
-    // Desktop: one rounded bar. Its top row is where the code stands with the page chips at its
-    // right end; the row under it is the session's gauges (cache, context, flow, limits). Other
-    // mods' rows (replay's hint) sit under the bar. No separators to strand when a row wraps.
+    // Desktop: no card of its own (the app already draws the band's panel). Each row starts with a
+    // 14px mark in one column so the text lines up: branch, cache ring, then other mods' rows
+    // (Replay's play mark). Page buttons sit at the right end of the first row; the gauges are
+    // spaced as groups on the second.
     if (Svg) {
+      const ICON = 14
+      const gauges = (
+        <Box flexDirection="row" alignItems="center" columnGap={3} rowGap={0} flexWrap="wrap">
+          <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+            <Svg source={ring(ICON)} alt={`Prompt cache: ${cache.label}`} width={ICON} height={ICON} />
+            <Text size="footnote" weight="semibold" color={cacheColor} tabular>{cache.label}</Text>
+          </Box>
+          <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+            <Svg source={capsule(96)} alt={`Context ${ctxPct ?? 0}% used${compactPct === null ? '' : `; compacts at ${Math.round(compactPct)}%`}`} width={96} height={10} />
+            <Text size="footnote" weight="semibold" color={tone(ctxPct)} tabular>{`${ctxPct ?? 0}%`}</Text>
+            {usage.context.tokens !== undefined && <Text size="footnote" color={ink.muted} tabular>{`${(usage.context.tokens / 1000).toFixed(1)}k`}</Text>}
+          </Box>
+          <Box flexDirection="row" gap={1} alignItems="center" flexShrink={1} minWidth={12}>
+            <Svg
+              source={flowCapsule()}
+              alt={flowShown ? `${flowShown.title}: ${flowWhere}` : 'No flow running'}
+              width={flowShown ? FLOW_W : FLOW_IDLE_W}
+              height={10}
+            />
+            <Text size="footnote" weight={flowShown ? 'semibold' : 'regular'} color={flowShown ? flowColor : ink.faint} tabular>{flowWhere}</Text>
+            {flowShown && <Text size="footnote" color={ink.fg} wrap="truncate-end">{flowShown.title}</Text>}
+          </Box>
+          {(five !== undefined && five >= 60) || (week !== undefined && week >= 60) || isUp === false ? (
+            <Box flexDirection="row" gap={2} alignItems="center" flexShrink={0}>
+              {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)} tabular>{`5h ${Math.round(five)}%`}</Text>}
+              {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)} tabular>{`wk ${Math.round(week)}%`}</Text>}
+              {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
+            </Box>
+          ) : null}
+        </Box>
+      )
       return (
         <Box flexDirection="column" rowGap={1}>
-          <Box flexDirection="column" rowGap={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface} paddingX={2}>
-            <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
-              {code}
-              <Box flexGrow={1} />
-              {buttons}
+          <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
+            {code}
+            <Box flexGrow={1} />
+            <Box flexDirection="row" columnGap={2} flexShrink={0}>
+              {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
+              {chip('gauge', 'Gauge', 'u', () => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined)))}
+              {chip('agents', crewRunning > 0 ? `Agents ${crewRunning}` : 'Agents', 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
+              {chip('git', 'Git', 'g', () => void openGit($))}
+              {chip('details', 'Mods', 'd', () => void openPanel($))}
             </Box>
-            <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
-              {session}
-            </Box>
-            {upNext}
           </Box>
+          {gauges}
+          {upNext}
           {below}
         </Box>
       )

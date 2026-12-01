@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+
+- **The band, redrawn for the desktop app.** No card inside the app's own panel: the bar's border and fill are gone. Every row starts with a 14px mark in one column (branch, cache ring, Replay's play mark), so the text lines up. The first row is the code status with **Gauge · Agents · Git · Mods** at its right end as quiet text buttons, without hotkey badges. The second row is the gauges, spaced as groups: cache, context, flow, then limits. Continue and Compact are the only accent buttons.
+- **Replay's row matches.** On desktop its button is accent text at the row's right end instead of a green block. The terminal keeps its hotkey chips.
+
 ## 0.14.0
 
 - **One bar on desktop.** The chips moved into the bar: the top row is the branch, ahead/behind, changes, PR and repo, with **Gauge · Agents · Git · Mods** at its right end. The row under it is the gauges: cache, context, flow and limits. Other mods' rows (Replay) sit under the bar. The `│` separator is gone, so nothing is left stranded at the end of a row when it wraps.
