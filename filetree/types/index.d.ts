@@ -66,7 +66,7 @@ declare module 'claude-code' {
   interface PluginState {
     filetree: {
       tree: FileTree
-      theme: Theme
+      theme: Theme | null
       activity: Activity[]
     }
   }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- **Every right-side page in one look.** Replay, Git, the agents panel and the file tree now use the same Monokai-green palette as Desk, Atlas, Gauge and the bar, in light and dark.
+- **Replay**: the hint row is a green play mark, "N edits to replay", the files the turn touched, and a green Replay chip that sits beside the bar's buttons. Its page has a header, step chips, the diff in a rounded card with mono lines in green and pink, and Previous / Next / Close buttons. A render test now covers both.
+- **Git page**: a branch icon header, the branch in a green card, Changes, Graph, Pull requests and Worktrees as rounded cards, file letters and checks in Monokai colours, native buttons that wrap.
+- **Agents panel**: a header with an icon, agents as cards, progress in green on a dark track, running / done / failed in blue / green / pink.
+- **File tree**: Monokai colours for names, git letters and line counts, a green cursor row; an Omarchy theme on the machine still wins, and the terminal keeps its own background.
+
 ## 0.10.3
 
 - **Buttons beside the replay row.** Gauge, Git, Mods (and Compact when due) moved out of the bar to the row below it, right-aligned beside what other mods draw there, such as replay's hint. The bar keeps the branch, changes, repo, cache and context, with wider gaps between groups and between chips.

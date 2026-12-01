@@ -6,8 +6,14 @@
 //
 // Claude Code 2.1.280 function hooks. Load with --plugin-dir.
 
-// cockpit patch: the cockpit accent, instead of magenta and cyan, and no border box.
-const CLAY = "#d97757";
+// cockpit patch: the cockpit's Monokai-green palette (same values as cockpit/hooks/ink.ts), no border box.
+const DARK = { bg: "#1e1f1c", surface: "#272822", raised: "#32332c", border: "#3e3d32", fg: "#f8f8f2", muted: "#b4b09a", faint: "#75715e", accent: "#a6e22e", good: "#a6e22e", hot: "#f92672", info: "#66d9ef" };
+const LIGHT = { bg: "#f4f3ec", surface: "#f9f8f3", raised: "#ecebe2", border: "#dad7c9", fg: "#272822", muted: "#55524a", faint: "#8a8672", accent: "#4d7c0f", good: "#4d7c0f", hot: "#c2185b", info: "#0b7285" };
+async function inkOf($) {
+  const rows = await $.config.list().catch(() => []);
+  return String(rows.find(r => r.key === "theme")?.value ?? "dark").includes("light") ? LIGHT : DARK;
+}
+const playSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16"><path d="M4.5 3.2v9.6L12.6 8z" fill="${c}"/></svg>`;
 const PANE_ID = "replay-theater";
 const MAX_DIFF_LINES = 12;
 const MAX_LCS_LINES = 400;
@@ -105,7 +111,12 @@ async function stepsFor($, e) {
 
 function hintText() {
   const n = state.replay.length;
-  return `▶ Replay: ${n} edit${n === 1 ? "" : "s"} (press r)`;
+  return `${n} edit${n === 1 ? "" : "s"} to replay`;
+}
+// The files the last turn touched, shortest form: "band.tsx, panel.tsx +2".
+function hintFiles() {
+  const names = [...new Set(state.replay.map(s => String(s.file).split("/").pop()))];
+  return names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
 }
 
 async function openReplay($) {
@@ -126,28 +137,32 @@ async function openReplay($) {
 
 // The replay view: one step at a time. Drawn in the Pane, or in the band
 // above the prompt when the surface can't place a pane.
-function replayView($, e, inBand) {
-    const { Box, Text, Button } = $.ui.resolve(e);
-    const maxDiff = inBand ? Math.max(3, Math.min(MAX_DIFF_LINES, (e.maxRows || 20) - 7)) : MAX_DIFF_LINES;
+async function replayView($, e, inBand) {
+    const ui = $.ui.resolve(e);
+    const { Box, Text, Button } = ui;
+    const Svg = e.surface !== "terminal" && "Svg" in ui ? ui.Svg : null;
+    const ink = await inkOf($);
+    const props = e.props || e;
+    const maxDiff = inBand ? Math.max(3, Math.min(MAX_DIFF_LINES, (props.maxRows || 20) - 7)) : MAX_DIFF_LINES;
     const total = state.replay.length;
-    if (!total) return Text({ dimColor: true, children: "No edits to replay." });
+    if (!total) return Text({ color: ink.muted, children: "No edits to replay." });
     const k = Math.max(0, Math.min(state.index, total - 1));
     const step = state.replay[k];
-    const width = Math.max(40, (e.bodyColumns || 100) - 4);
+    const width = Math.max(40, (props.bodyColumns || 100) - 6);
     const { add, del } = countChanges(step.diff);
     const shown = step.diff.slice(0, maxDiff);
 
     const diffRows = shown.map((l, n) => {
-      const color = l.op === "+" ? "green" : l.op === "-" ? "red" : undefined;
+      const color = l.op === "+" ? ink.good : l.op === "-" ? ink.hot : ink.faint;
       const line = `${l.op === "~" ? " " : l.op} ${l.t}`.slice(0, width);
-      return Text({ key: `d${n}`, color, dimColor: l.op === " " || l.op === "~", wrap: "truncate-end", children: line });
+      return Text({ key: `d${n}`, color, mono: true, size: "footnote", wrap: "truncate-end", backgroundColor: l.op === "+" ? undefined : undefined, children: line });
     });
-    if (step.diff.length > maxDiff) diffRows.push(Text({ key: "more", dimColor: true, children: `  … ${step.diff.length - maxDiff} more lines` }));
-    if (!shown.length) diffRows.push(Text({ key: "empty", dimColor: true, children: "  (no line changes)" }));
+    if (step.diff.length > maxDiff) diffRows.push(Text({ key: "more", color: ink.faint, size: "footnote", children: `  … ${step.diff.length - maxDiff} more lines` }));
+    if (!shown.length) diffRows.push(Text({ key: "empty", color: ink.faint, size: "footnote", children: "  (no line changes)" }));
 
-    // The step list: one cell per step, the current one highlighted.
+    // The step list: one chip per step, the current one filled.
     const strip = state.replay.map((s, n) =>
-      Text({ key: `s${n}`, inverse: n === k, color: n === k ? CLAY : undefined, dimColor: n !== k, children: ` ${n + 1} ` }));
+      Text({ key: `s${n}`, weight: "semibold", color: n === k ? ink.bg : ink.muted, backgroundColor: n === k ? ink.accent : ink.raised, children: ` ${n + 1} ` }));
 
     const go = (to) => { state.index = Math.max(0, Math.min(to, total - 1)); $.ui.invalidate("ui.render"); };
     const close = () => {
@@ -158,24 +173,28 @@ function replayView($, e, inBand) {
     };
 
     return Box({
-      flexDirection: "column", paddingX: 1,
+      flexDirection: "column", paddingX: inBand ? 1 : 2, paddingY: inBand ? 0 : 1, gap: 1, backgroundColor: inBand ? undefined : ink.bg, flexGrow: 1,
       children: [
-        Box({ flexDirection: "row", justifyContent: "space-between", children: [
-          Text({ bold: true, color: CLAY, children: "▶ Replay Theater" }),
-          Text({ bold: true, children: `step ${k + 1} of ${total}` }),
+        Box({ flexDirection: "row", alignItems: "center", gap: 1, children: [
+          Svg ? Svg({ source: playSvg(ink.accent).replace('width="14" height="14"', 'width="20" height="20"'), alt: "", width: 20, height: 20 }) : null,
+          Text({ size: inBand ? "body" : "title", weight: "semibold", color: ink.fg, children: "Replay" }),
+          Box({ flexGrow: 1 }),
+          Text({ size: "caption", color: ink.faint, tabular: true, children: `step ${k + 1} of ${total}` }),
+        ].filter(Boolean) }),
+        Box({ flexDirection: "row", columnGap: 1, flexWrap: "wrap", children: strip }),
+        Box({ flexDirection: "column", gap: 1, borderStyle: "round", borderColor: ink.border, backgroundColor: ink.surface, paddingX: 2, paddingY: 1, children: [
+          Text({ weight: "semibold", color: ink.fg, wrap: "truncate-start", children: step.file }),
+          Box({ flexDirection: "row", gap: 2, children: [
+            Text({ size: "footnote", color: ink.muted, children: `${step.tool}${step.note ? " · " + step.note : ""}` }),
+            Text({ size: "footnote", weight: "semibold", color: ink.good, tabular: true, children: `+${add}` }),
+            Text({ size: "footnote", weight: "semibold", color: ink.hot, tabular: true, children: `-${del}` }),
+          ] }),
+          Box({ flexDirection: "column", children: diffRows }),
         ] }),
-        Box({ flexDirection: "row", children: strip }),
-        Text({ bold: true, wrap: "truncate-start", children: step.file }),
-        Box({ flexDirection: "row", gap: 2, children: [
-          Text({ dimColor: true, children: `${step.tool}${step.note ? " · " + step.note : ""}` }),
-          Text({ color: "green", children: `+${add}` }),
-          Text({ color: "red", children: `-${del}` }),
-        ] }),
-        Box({ flexDirection: "column", marginTop: 1, children: diffRows }),
-        Box({ flexDirection: "row", gap: 2, marginTop: 1, children: [
-          Button({ key: "prev", label: "◀ Prev", hotkey: "p", onPress: () => go(k - 1) }),
-          Button({ key: "next", label: "Next ▶", hotkey: "n", autoFocus: true, onPress: () => go(k + 1) }),
-          Button({ key: "close", label: "Close", hotkey: "c", onPress: close }),
+        Box({ flexDirection: "row", gap: 1, flexWrap: "wrap", children: [
+          Button({ key: "prev", label: "Previous", variant: "secondary", hotkey: "p", onPress: () => go(k - 1) }),
+          Button({ key: "next", label: "Next", variant: "primary", hotkey: "n", autoFocus: true, onPress: () => go(k + 1) }),
+          Button({ key: "close", label: "Close", variant: "secondary", hotkey: "c", onPress: close }),
         ] }),
       ],
     });
@@ -226,21 +245,29 @@ export function register(on, options) {
   // cockpit patch: stack above whatever other plugins draw in this slot instead of replacing it.
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const below = await next(e);
-    const { Box, Text, Button } = $.ui.resolve(e);
+    const ui = $.ui.resolve(e);
+    const { Box, Text, Button } = ui;
+    const Svg = e.surface !== "terminal" && "Svg" in ui ? ui.Svg : null;
     const stack = (mine) => Box({ flexDirection: "column", children: [mine, below].filter(Boolean) });
-    if (state.isOpen && state.inBand) return stack(replayView($, e, true));
+    if (state.isOpen && state.inBand) return stack(await replayView($, e, true));
     if (!state.replay.length || state.isOpen) return below;
+    const ink = await inkOf($);
+    // One row: a green play mark, how many edits, which files, and a chip that opens the replay.
     return stack(Box({
-      flexDirection: "row", gap: 2, paddingX: 1,
+      flexDirection: "row", alignItems: "center", gap: 1, paddingX: 1,
       children: [
-        Text({ color: CLAY, bold: true, children: hintText() }),
-        Button({ key: "open-replay", label: "Replay", hotkey: "r", onPress: () => openReplay($) }),
+        Svg ? Svg({ source: playSvg(ink.accent), alt: "", width: 14, height: 14 }) : Text({ color: ink.accent, children: "▶" }),
+        Text({ size: "footnote", weight: "semibold", color: ink.fg, children: hintText() }),
+        Text({ size: "footnote", color: ink.faint, wrap: "truncate-end", children: hintFiles() }),
+        Box({ width: 1 }),
+        Button({ key: "open-replay", plain: true, hotkey: "r", onPress: () => openReplay($),
+          children: Text({ weight: "semibold", color: ink.bg, backgroundColor: ink.accent, children: "  Replay  " }) }),
       ],
     }));
   });
 
   // The pane.
-  on("ui.render", { component: "Pane" }, ($, e, next) => {
+  on("ui.render", { component: "Pane" }, async ($, e, next) => {
     if (e.requestId !== PANE_ID) return next(e);
     return replayView($, e, false);
   });

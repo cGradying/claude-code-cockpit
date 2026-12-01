@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, On } from 'claude-code'
 
 import { orderPrs, parseLines, parseLog, parsePrs, parseStatus, parseWorktrees, repoName, statusLetter, tidyPlan } from './gitparse'
-import { GIT_PANEL, isLightTheme, palette } from './shared'
-import type { Palette } from './shared'
+import { iconSvg, pickInk } from './ink'
+import { GIT_PANEL } from './shared'
 import type { GitInfo } from '../types'
 
 const tick = atom({ plugin: 'cockpit', key: 'tick' } as const, 0)
@@ -98,52 +98,42 @@ export function register(on: On) {
 
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
-    const pal: Palette = palette(isLightTheme(await $.config.list().catch(() => [])))
+    const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
+    const ink = pickInk(await $.config.list().catch(() => []))
+    const icon = (name: IconName, color: string, size: number) => (Svg ? <Svg source={iconSvg(name, color, size)} alt="" width={size} height={size} /> : null)
     const folded = await read($, fold)
 
-    // A control drawn as text, `[ Push ]`, so nothing about it is rounded.
     const btn = (key: string, label: string, onPress: () => void, isMain = false) => (
-      <Button key={key} plain onPress={onPress}>
-        <Text bold={isMain} color={isMain ? pal.accent : undefined}>{`[ ${label} ]`}</Text>
-      </Button>
+      <Button key={key} label={label} variant={isMain ? 'primary' : 'secondary'} onPress={onPress} />
     )
-    // A section like VS Code's: a strip a step off the ground with a fold arrow, the title in capitals and a
-    // square count at the right; the person's fold is remembered.
+    // A rounded card per section; the heading folds it and the person's fold is remembered.
     const section = (id: string, title: string, count: number | null, children: unknown) => {
       const isOpen = folded[id] !== false
       return (
-        <Box flexDirection="column">
-          <Box flexDirection="row" alignItems="center" backgroundColor={pal.surface} paddingX={1}>
+        <Box flexDirection="column" gap={1} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface}>
+          <Box flexDirection="row" alignItems="center" gap={1}>
             <Box flexGrow={1}>
               <Button key={`fold-${id}`} plain onPress={() => void update($, fold, f => ({ ...f, [id]: !isOpen }))}>
-                <Text bold>{`${isOpen ? '▾' : '▸'} ${title.toUpperCase()}`}</Text>
+                <Text size="footnote" weight="semibold" color={ink.muted}>{`${isOpen ? '▾' : '▸'} ${title.toUpperCase()}`}</Text>
               </Button>
             </Box>
-            {count !== null && count > 0 && (
-              <Box backgroundColor={pal.muted} paddingX={1}>
-                <Text bold color={pal.bg ?? '#ffffff'}>{String(count)}</Text>
-              </Box>
-            )}
+            {count !== null && count > 0 && <Text size="footnote" color={ink.faint} tabular>{String(count)}</Text>}
           </Box>
-          {isOpen && (
-            <Box flexDirection="column" paddingX={1} paddingY={1}>
-              {children}
-            </Box>
-          )}
+          {isOpen && <Box flexDirection="column">{children}</Box>}
         </Box>
       )
     }
-    const onAccent = pal.bg ?? '#ffffff'
+    const onAccent = ink.bg
     // One short ref per commit: not the branch we are on (the bar says it), tags without "tag: ", cut at 18.
     const chip = (refs: string[]) => {
       const r = refs.find(x => x !== g?.branch)?.replace(/^tag: /, '')
       return r === undefined ? undefined : r.length > 18 ? `${r.slice(0, 17)}…` : r
     }
-    const LETTER: Record<string, string> = { M: pal.warn, A: pal.accent, U: pal.accent, D: pal.hot, R: pal.info, C: pal.info }
+    const LETTER: Record<string, string> = { M: ink.warn, A: ink.good, U: ink.good, D: ink.hot, R: ink.info, C: ink.info }
 
     const body = (() => {
-      if (g === null) return <Box paddingX={1}><Text dimColor>Reading the repository…</Text></Box>
-      if (g.error) return <Box paddingX={1}><Text color={pal.hot}>{g.error}</Text></Box>
+      if (g === null) return <Box paddingX={2}><Text color={ink.faint}>Reading the repository…</Text></Box>
+      if (g.error) return <Box paddingX={2}><Text color={ink.hot}>{g.error}</Text></Box>
 
       const dirty = g.staged + g.changed + g.untracked
       const ordered = g.prs ? orderPrs(g.prs) : []
@@ -151,26 +141,26 @@ export function register(on: On) {
       const plan = tidyPlan(g)
       const tidyCount = plan.worktrees.length + plan.branches.length
       const mark = (c: string) => (c === 'pass' ? '✓ checks pass' : c === 'fail' ? '✗ checks fail' : c === 'pending' ? '… checks running' : 'no checks')
-      const markColor = (c: string) => (c === 'pass' ? pal.accent : c === 'fail' ? pal.hot : c === 'pending' ? pal.warn : pal.muted)
+      const markColor = (c: string) => (c === 'pass' ? ink.good : c === 'fail' ? ink.hot : c === 'pending' ? ink.warn : ink.faint)
       const shown = g.files.slice(0, 14)
 
       return (
         <Box flexDirection="column" gap={1}>
           <Box flexDirection="column" gap={1}>
-            <Box flexDirection="row" alignItems="center" backgroundColor={pal.accent} paddingX={1}>
+            <Box flexDirection="row" alignItems="center" backgroundColor={ink.accent} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.accent}>
               <Box flexGrow={1} flexShrink={1} minWidth={4}>
-                <Text bold color={onAccent} wrap="truncate-end">{`⎇ ${g.branch}`}</Text>
+                <Text weight="semibold" color={onAccent} wrap="truncate-end">{`⎇ ${g.branch}`}</Text>
               </Box>
-              <Text bold color={onAccent}>{g.hasUpstream ? `↑${g.ahead} ↓${g.behind}` : 'not pushed'}</Text>
+              <Text weight="semibold" color={onAccent} tabular>{g.hasUpstream ? `↑${g.ahead} ↓${g.behind}` : 'not pushed'}</Text>
             </Box>
-            <Box flexDirection="row" gap={2} flexWrap="wrap" paddingX={1}>
+            <Box flexDirection="row" gap={1} flexWrap="wrap">
               {g.behind > 0 && btn('sync', `Sync with ${g.base}`, () => void send($, PLAN.sync(g.base)), true)}
               {(g.ahead > 0 || !g.hasUpstream) && btn('push', 'Push', () => void send($, PLAN.push), dirty === 0)}
               {!hasPr && (g.ahead > 0 || g.hasUpstream) && g.branch !== g.base && btn('pr', 'Open PR', () => void send($, PLAN.pr(g.base)))}
-              {g.behind === 0 && g.ahead === 0 && g.hasUpstream && <Text dimColor>Up to date with origin.</Text>}
+              {g.behind === 0 && g.ahead === 0 && g.hasUpstream && <Text size="footnote" color={ink.faint}>Up to date with origin.</Text>}
             </Box>
             {dirty > 0 && (
-              <Box paddingX={1}>
+              <Box>
                 <ui.Input key="message" placeholder="Commit message" submitLabel="Commit" onSubmit={m => m.trim() !== '' && void send($, PLAN.commitWith(m.trim()))} />
               </Box>
             )}
@@ -181,7 +171,7 @@ export function register(on: On) {
             'Changes',
             dirty,
             dirty === 0 ? (
-              <Text dimColor>Working tree clean.</Text>
+              <Text color={ink.faint}>Working tree clean.</Text>
             ) : (
               <Box flexDirection="column">
                 {shown.map(f => {
@@ -189,18 +179,18 @@ export function register(on: On) {
                   const letter = statusLetter(f)
                   return (
                     <Box key={`${f.x}${f.y}${f.path}`} flexDirection="row" gap={1}>
-                      <Text bold color={LETTER[letter] ?? pal.muted}>{letter}</Text>
+                      <Text weight="semibold" color={LETTER[letter] ?? ink.muted}>{letter}</Text>
                       <Box flexShrink={1} minWidth={4}>
                         <Text wrap="truncate-start">
-                          <Text>{f.path.slice(slash + 1)}</Text>
-                          <Text dimColor>{slash > 0 ? `  ${f.path.slice(0, slash)}` : ''}</Text>
+                          <Text color={ink.fg}>{f.path.slice(slash + 1)}</Text>
+                          <Text color={ink.faint}>{slash > 0 ? `  ${f.path.slice(0, slash)}` : ''}</Text>
                         </Text>
                       </Box>
                     </Box>
                   )
                 })}
-                {g.files.length > shown.length && <Text dimColor>{`+ ${g.files.length - shown.length} more`}</Text>}
-                <Box paddingTop={1} flexDirection="row" gap={2}>
+                {g.files.length > shown.length && <Text color={ink.faint}>{`+ ${g.files.length - shown.length} more`}</Text>}
+                <Box paddingTop={1} flexDirection="row" gap={1} flexWrap="wrap">
                   {btn('commit', 'Let Claude write the message', () => void send($, PLAN.commit))}
                 </Box>
               </Box>
@@ -214,16 +204,16 @@ export function register(on: On) {
             <Box flexDirection="column">
               {g.log.map((c, i) => (
                 <Box key={c.hash} flexDirection="row" gap={1}>
-                  <Text color={i === 0 ? pal.accent : pal.muted}>{i === 0 ? '●' : '○'}</Text>
+                  <Text color={i === 0 ? ink.accent : ink.faint}>{i === 0 ? '●' : '○'}</Text>
                   <Box flexGrow={1} flexShrink={1} minWidth={4}>
-                    <Text wrap="truncate-end">{c.subject}</Text>
+                    <Text wrap="truncate-end" color={ink.fg}>{c.subject}</Text>
                   </Box>
                   {chip(c.refs) !== undefined && (
                     <Box flexShrink={0}>
-                      <Text color={chip(c.refs)!.startsWith('origin/') ? pal.info : pal.accent}>{chip(c.refs)}</Text>
+                      <Text color={chip(c.refs)!.startsWith('origin/') ? ink.info : ink.accent}>{chip(c.refs)}</Text>
                     </Box>
                   )}
-                  <Text dimColor>{c.when}</Text>
+                  <Text color={ink.faint}>{c.when}</Text>
                 </Box>
               ))}
             </Box>,
@@ -234,24 +224,24 @@ export function register(on: On) {
             'Pull requests',
             g.prs?.length ?? 0,
             g.prs === null ? (
-              <Text dimColor wrap="wrap">GitHub CLI (gh) is not signed in here, so open PRs are hidden.</Text>
+              <Text color={ink.faint} wrap="wrap">GitHub CLI (gh) is not signed in here, so open PRs are hidden.</Text>
             ) : ordered.length === 0 ? (
-              <Text dimColor>No open pull requests.</Text>
+              <Text color={ink.faint}>No open pull requests.</Text>
             ) : (
               <Box flexDirection="column" gap={1}>
                 {ordered.map(({ pr, depth }) => (
-                  <Box key={`pr${pr.number}`} flexDirection="row" alignItems="center" gap={2}>
+                  <Box key={`pr${pr.number}`} flexDirection="row" alignItems="center" gap={1}>
                     <Box flexGrow={1} flexShrink={1} minWidth={4} flexDirection="column">
-                      <Text wrap="truncate-end" bold={pr.head === g.branch}>{`${depth > 0 ? `${'  '.repeat(depth - 1)}└ ` : ''}#${pr.number} ${pr.title}`}</Text>
+                      <Text wrap="truncate-end" weight={pr.head === g.branch ? 'semibold' : undefined} color={ink.fg}>{`${depth > 0 ? `${'  '.repeat(depth - 1)}└ ` : ''}#${pr.number} ${pr.title}`}</Text>
                       <Text wrap="truncate-end">
-                        <Text dimColor>{`${pr.head} → ${pr.base}${pr.isDraft ? ' · draft' : ''} · `}</Text>
+                        <Text color={ink.faint}>{`${pr.head} → ${pr.base}${pr.isDraft ? ' · draft' : ''} · `}</Text>
                         <Text color={markColor(pr.checks)}>{mark(pr.checks)}</Text>
                       </Text>
                     </Box>
                     {!pr.isDraft && pr.checks === 'pass' && btn(`merge-${pr.number}`, 'Merge', () => void send($, PLAN.merge(pr.number, pr.head, pr.base)), depth === 0)}
                   </Box>
                 ))}
-                {ordered.some(o => o.depth > 0) && <Text dimColor wrap="wrap">Stacked PRs: merge the top one first, then the ones under it.</Text>}
+                {ordered.some(o => o.depth > 0) && <Text color={ink.faint} wrap="wrap">Stacked PRs: merge the top one first, then the ones under it.</Text>}
               </Box>
             ),
           )}
@@ -266,14 +256,14 @@ export function register(on: On) {
                 const isHere = w.branch === g.branch
                 return (
                   <Text key={w.path} wrap="truncate-end">
-                    <Text color={isHere ? pal.accent : landed ? pal.muted : undefined} bold={isHere}>{`${isHere ? '● ' : '  '}${w.branch ?? w.path.split('/').pop()}`}</Text>
-                    {w.isMain && <Text dimColor> · main checkout</Text>}
-                    {isHere && <Text dimColor> · you are here</Text>}
-                    {landed && <Text color={pal.accent}> · merged</Text>}
+                    <Text color={isHere ? ink.accent : landed ? ink.faint : ink.fg} weight={isHere ? 'semibold' : undefined}>{`${isHere ? '● ' : '  '}${w.branch ?? w.path.split('/').pop()}`}</Text>
+                    {w.isMain && <Text color={ink.faint}> · main checkout</Text>}
+                    {isHere && <Text color={ink.faint}> · you are here</Text>}
+                    {landed && <Text color={ink.good}> · merged</Text>}
                   </Text>
                 )
               })}
-              {g.worktrees.length > 8 && <Text dimColor>{`+ ${g.worktrees.length - 8} more`}</Text>}
+              {g.worktrees.length > 8 && <Text color={ink.faint}>{`+ ${g.worktrees.length - 8} more`}</Text>}
             </Box>,
           )}
 
@@ -282,10 +272,10 @@ export function register(on: On) {
             'Tidy up',
             tidyCount,
             tidyCount === 0 ? (
-              <Text dimColor>Nothing merged is left lying around.</Text>
+              <Text color={ink.faint}>Nothing merged is left lying around.</Text>
             ) : (
               <Box flexDirection="column" gap={1}>
-                <Text wrap="wrap">{`${plan.worktrees.length} merged worktrees and ${plan.branches.length} merged branches can go.`}</Text>
+                <Text wrap="wrap" color={ink.fg}>{`${plan.worktrees.length} merged worktrees and ${plan.branches.length} merged branches can go.`}</Text>
                 <Box>{btn('tidy', `Tidy up ${tidyCount}`, () => void send($, PLAN.tidy(plan.worktrees.map(w => w.branch!), plan.branches)), true)}</Box>
               </Box>
             ),
@@ -295,20 +285,16 @@ export function register(on: On) {
     })()
 
     return (
-      <Box flexDirection="column" gap={1} height="100%" backgroundColor={pal.bg} paddingBottom={1}>
-        <Box flexDirection="row" alignItems="center" paddingX={2} paddingTop={1}>
-          <Box flexGrow={1}>
-            <Text>
-              <Text bold color={pal.muted}>SOURCE CONTROL</Text>
-              <Text dimColor>{g ? `  ${repoName(g.root)}` : ''}</Text>
-            </Text>
-          </Box>
+      <Box flexDirection="column" gap={1} height="100%" backgroundColor={ink.bg} paddingX={2} paddingY={1}>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          {icon('branch', ink.accent, 20)}
+          <Text size="title" weight="semibold" color={ink.fg}>SOURCE CONTROL</Text>
+          <Text size="footnote" color={ink.faint}>{g ? repoName(g.root) : ''}</Text>
+          <Box flexGrow={1} />
           {btn('refresh', 'Refresh', () => void refresh($, true))}
         </Box>
         {body}
-        <Box paddingX={2}>
-          <Text dimColor wrap="wrap">Buttons ask Claude to do the change, so you see every command. This panel only reads.</Text>
-        </Box>
+        <Text size="footnote" color={ink.faint} wrap="wrap">Buttons ask Claude to do the change, so you see every command. This panel only reads.</Text>
       </Box>
     )
   })

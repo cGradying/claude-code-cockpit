@@ -12,6 +12,7 @@ This is a vendored copy, kept as close to upstream as possible.
 
 - Copied with tests/; scripts/, .githooks/ and .github/ left out.
 - hooks/register.tsx and plugin.json: new `autoOpen` setting, default `off`, so the tree is docked only when you run /filetree (upstream docked it at session start). tests/surfaces.test.tsx: the upstream suite runs with `autoOpen: on`, plus one test for the default.
+- Monokai-green restyle: hooks/ink.ts (shared copy) drives colours via `pickInk` in hooks/register.tsx (selected row raised bg + accent text, git letters good/warn/hot/info, hover raised); `GIT_COLOR` became `gitColors(ink)` in hooks/icons.ts. An Omarchy theme on the machine still wins; the terminal keeps its own background.
 
 ## Checks
 

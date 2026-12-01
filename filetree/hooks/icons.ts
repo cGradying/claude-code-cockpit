@@ -1,3 +1,4 @@
+import type { Ink } from './ink'
 import type { FileNode } from '../types'
 
 const cp = (n: number) => String.fromCodePoint(n)
@@ -114,14 +115,14 @@ export function fileIcon(n: FileNode, open: boolean, isRepo: boolean): string {
   return cp(EXTS[ext] ?? 0xf0214)
 }
 
-export const GIT_COLOR: Record<string, string> = {
-  A: '#98c379',
-  '?': '#98c379',
-  R: '#61afef',
-  C: '#61afef',
-  M: '#e5c07b',
-  T: '#e5c07b',
-}
+export const gitColors = (ink: Ink): Record<string, string> => ({
+  A: ink.good,
+  '?': ink.good,
+  R: ink.info,
+  C: ink.info,
+  M: ink.warn,
+  T: ink.warn,
+})
 
 const PRIORITY = ['U', 'D', 'M', 'T', 'R', 'C', 'A', '?']
 

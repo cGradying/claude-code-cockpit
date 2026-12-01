@@ -1,6 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
+import { DARK, iconSvg, pickInk } from './ink'
+import type { Ink } from './ink'
 import type { AgentRun, Flow, Panel, Phase, PlannedTask } from '../types'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
@@ -16,8 +18,8 @@ const TOOL = 'mcp__savvy-progress__progress'
 const STEP_TOOL = 'mcp__savvy-progress__step'
 const PANE = 'savvy-agents'
 const PHASES: readonly Phase[] = ['plan', 'design', 'delegate', 'review', 'close']
-const ACCENT = '#d97757' // cockpit patch: the cockpit accent (was purple #8f8cf4)
-const DONE = '#5fbf8f'
+// cockpit patch: the shared Monokai ink; each render swaps in the dark or light palette.
+let ink: Ink = DARK
 
 type ProgressInput = {
   title?: string
@@ -204,7 +206,7 @@ const rowSvg = (f: Flow, W: number, isWorking: boolean): string => {
   const title = fitText(f.title, 13, Math.max(60, W * 0.4))
   const BAR_X = Math.round(16 + textWidth(title, 13) + 12)
   const BAR_W = Math.max(60, W - BAR_X - 46 - CRAB_W)
-  const color = f.isFinished ? DONE : ACCENT
+  const color = f.isFinished ? ink.good : ink.accent
   const y0 = (H - BAR_H) / 2
   const fillW = Math.round(BAR_W * ratio(f))
   const runW = f.total ? Math.round((BAR_W * Math.min(f.total, f.done + f.running)) / f.total) : 0
@@ -274,17 +276,11 @@ const barText = (f: Flow, width: number): string => {
 // ---------------------------------------------------------------------------
 // Agents panel: every subagent of the session, plus the tasks the flow planned.
 
-const TIER_COLOR: Record<string, string> = {
-  fable: '#7F77DD',
-  heavy: '#D85A30',
-  careful: '#BA7517',
-  medium: '#378ADD',
-  light: '#1D9E75',
-  other: '#888780',
-}
+// Index into ink.cats.
+const TIER_COLOR: Record<string, number> = { fable: 3, heavy: 5, careful: 2, medium: 1, light: 0, other: 10 }
 
 // What each savvy tier runs on, for planned tasks that have no run yet.
-const colorOf = (tier: string): string => TIER_COLOR[tier] ?? '#888780'
+const colorOf = (tier: string): string => ink.cats[TIER_COLOR[tier] ?? 10] ?? ink.faint
 
 const TIER_MODEL: Record<string, string> = {
   fable: 'Fable · high',
@@ -863,6 +859,8 @@ export const register: Register = (on, options) => {
     const s = tr()
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
+    const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
+    ink = pickInk(await $.config.list().catch(() => []))
     const list = await read($, agents)
     const f = await read($, flow)
     const p: Panel = await read($, panel)
@@ -899,7 +897,7 @@ export const register: Register = (on, options) => {
       const { Svg } = ui
       const W = Math.max(240, Math.min(900, (e.props.bodyColumns || 40) * 8 - 8))
       const section = (key: string, text: string) => (
-        <Text key={key} dimColor>
+        <Text key={key} size="footnote" weight="semibold" color={ink.muted}>
           {text}
         </Text>
       )
@@ -945,23 +943,23 @@ export const register: Register = (on, options) => {
       const model = a.effort ? `${modelName(a.model)} · ${a.effort}` : modelName(a.model)
       const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' ' + a.stepNote : ''} · ` : ''
       return (
-        <Box key={a.id} flexDirection="column" marginBottom={1}>
+        <Box key={a.id} flexDirection="column" marginBottom={1} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface}>
           <Box flexDirection="row" gap={1}>
             <Text color={color}>▣</Text>
-            <Text bold wrap="truncate-end">
+            <Text weight="semibold" color={ink.fg} wrap="truncate-end">
               {a.description || a.type}
             </Text>
-            <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
+            <Text color={a.status === 'failed' ? ink.hot : a.status === 'done' ? ink.good : ink.info}>{STATUS_GLYPH[a.status]}</Text>
           </Box>
-          <Text dimColor wrap="truncate-end">
+          <Text size="footnote" color={ink.muted} wrap="truncate-end">
             {'  '}
             {tier === 'other' ? a.type : tier} · {model}
             {a.round > 1 ? ` · ${s.round} ${a.round}` : ''}
           </Text>
           <Text wrap="truncate-end">
             {'  '}
-            {progress === null ? <Text dimColor>{ctxBar(ctx, barW)}</Text> : <Text color={color}>{ctxBar(progress * 100, barW)}</Text>}
-            <Text dimColor>
+            {progress === null ? <Text color={ink.border}>{ctxBar(ctx, barW)}</Text> : <Text color={ink.accent}>{ctxBar(progress * 100, barW)}</Text>}
+            <Text size="footnote" color={ink.muted} tabular>
               {' '}
               {steps}ctx {ctx}% · {fmtTokens(a.contextTokens)} ≈{fmtCost(a.costUsd)} {fmtTime(elapsed(a, at))}
             </Text>
@@ -971,14 +969,16 @@ export const register: Register = (on, options) => {
     }
 
     return (
-      <Box flexDirection="column">
-        <Box flexDirection="row" justifyContent="space-between">
-          <Text bold wrap="truncate-end">
-            {title}
+      <Box flexDirection="column" paddingX={2} paddingY={1} flexGrow={1} backgroundColor={ink.bg}>
+        <Box flexDirection="row" alignItems="center" gap={1}>
+          {Svg && <Svg source={iconSvg('cpu', ink.accent, 20)} alt="" width={20} height={20} />}
+          <Text size="title" weight="semibold" color={ink.fg} wrap="truncate-end">
+            {title || 'Agents'}
           </Text>
+          <Box flexGrow={1} />
           {toggleCompact}
         </Box>
-        <Text dimColor>
+        <Text size="footnote" color={ink.muted} tabular>
           ≈{fmtCost(t.cost)} · {fmtTokens(t.tokens)} {s.tokensWord} · {fmtTime(t.time)}
         </Text>
         {p.isCompact ? (
@@ -989,27 +989,27 @@ export const register: Register = (on, options) => {
               </Text>
             ))}
             {planned.map(pl => (
-              <Text key={`plan-${pl.n}`} dimColor>
+              <Text key={`plan-${pl.n}`} color={ink.faint}>
                 ◷{' '}
               </Text>
             ))}
           </Text>
         ) : (
           <Box flexDirection="column" marginTop={1}>
-            {isEmpty && <Text dimColor>{s.empty}</Text>}
-            {running.length > 0 && <Text dimColor>{s.running} · {running.length}</Text>}
+            {isEmpty && <Text color={ink.muted}>{s.empty}</Text>}
+            {running.length > 0 && <Text size="footnote" weight="semibold" color={ink.muted}>{s.running} · {running.length}</Text>}
             {running.map(row)}
             {finished.length > 0 && toggleDone}
             {!p.isDoneCollapsed && finished.map(row)}
-            {planned.length > 0 && <Text dimColor>{s.planned} · {planned.length}</Text>}
+            {planned.length > 0 && <Text size="footnote" weight="semibold" color={ink.muted}>{s.planned} · {planned.length}</Text>}
             {planned.map(pl => {
               const tier = pl.tier in TIER_COLOR ? pl.tier : 'other'
               return (
-                <Box key={`plan-${pl.n}`} flexDirection="column" marginBottom={1}>
-                  <Text dimColor wrap="truncate-end">
+                <Box key={`plan-${pl.n}`} flexDirection="column" marginBottom={1} paddingX={2} paddingY={1} borderStyle="round" borderColor={ink.border} backgroundColor={ink.surface}>
+                  <Text color={ink.muted} wrap="truncate-end">
                     <Text color={colorOf(tier)}>▢</Text> {pl.n}. {pl.title} ◷
                   </Text>
-                  <Text dimColor wrap="truncate-end">
+                  <Text size="footnote" color={ink.faint} wrap="truncate-end">
                     {'  '}
                     {tier} · {TIER_MODEL[tier] ?? ''}
                     {pl.after.length ? ` · ${s.after} ${pl.after.join(', ')}` : ''}
@@ -1031,6 +1031,7 @@ export const register: Register = (on, options) => {
 
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
+    ink = pickInk(await $.config.list().catch(() => []))
     const list = await read($, agents)
     const crew = list.length + plannedOf(f, list).length
     const isWorking = list.some(a => a.status === 'running')
@@ -1073,13 +1074,13 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box flexDirection="row" gap={2}>
           <Box width={titleW} flexShrink={0}>
-            <Text color={f.isFinished ? DONE : ACCENT}>● </Text>
-            <Text wrap="truncate-end">{f.title}</Text>
+            <Text color={f.isFinished ? ink.good : ink.info}>● </Text>
+            <Text color={ink.fg} wrap="truncate-end">{f.title}</Text>
           </Box>
-          <Text color={f.isFinished ? DONE : ACCENT}>{barText(f, width)}</Text>
-          <Text bold>{label(f)}</Text>
-          <Text dimColor>{percent}</Text>
-          <Text color={CLAY}>▣</Text>
+          <Text color={f.isFinished ? ink.good : ink.accent} backgroundColor={ink.border}>{barText(f, width)}</Text>
+          <Text weight="semibold" color={ink.fg}>{label(f)}</Text>
+          <Text color={ink.muted} tabular>{percent}</Text>
+          <Text color={ink.accent}>▣</Text>
           {crewButton}
           {dismiss}
         </Box>

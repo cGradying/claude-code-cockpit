@@ -4,7 +4,8 @@ import { openCommand } from './open'
 import type { Activity, FileNode, FileTree, Theme } from '../types'
 import { BRANCH_ICON, chainOf, type GitAction, gitActions, readOnly, readTargets, resolve, TONES } from './git'
 import type { RowSpec, RowsProps, Seg } from './rows'
-import { CHEVRON_CLOSED, CHEVRON_OPEN, fileIcon, GIT_COLOR } from './icons'
+import { CHEVRON_CLOSED, CHEVRON_OPEN, fileIcon, gitColors } from './icons'
+import { pickInk } from './ink'
 import {
   ancestorsOf,
   type Change,
@@ -46,8 +47,6 @@ const FIND_LIMIT = 200
 const READ_REVEAL_LIMIT = 12
 const SEARCH_REVEAL_LIMIT = 60
 const ACTIVITY_TTL_MS = 45_000
-const ADD_COLOR = '#98c379'
-const DEL_COLOR = '#e06c75'
 const THEME_FILE = '.local/state/omarchy/current/theme/colors.toml'
 const THEME_POLL_MS = 2000
 const FONT_SCRIPT =
@@ -917,7 +916,8 @@ async function loadTheme($: EngineInterface): Promise<void> {
     themeMtime = stat.mtimeMs
   } catch {
     if (themeMtime === 0) return
-    await $.state.set(THEME, DEFAULT_THEME)
+    // the Omarchy theme went away: drop it, so the cockpit's own colours come back
+    await $.state.set(THEME, null)
     themeMtime = 0
   }
 }
@@ -1160,7 +1160,13 @@ export const register: Register = (on, options) => {
     const unicode = glyphSetting === 'plain' || (glyphSetting === 'auto' && (noNerd || e.surface === 'desktop'))
     const { Box, Text, Button, Input, Client } = $.ui.resolve(e)
     const t = await get($)
-    const theme: Theme = (await $.state.get(THEME)).value ?? DEFAULT_THEME
+    const ink = pickInk(await $.config.list().catch(() => []))
+    const GIT_COLOR = gitColors(ink)
+    const ADD_COLOR = ink.good
+    const DEL_COLOR = ink.hot
+    // An Omarchy theme on this machine wins (upstream behaviour); otherwise the cockpit's Monokai ink.
+    const omarchy = (await $.state.get(THEME)).value
+    const theme: Theme = omarchy ?? { fg: ink.fg, accent: ink.accent, muted: ink.muted, urgent: ink.hot, selection: ink.raised, bg: e.surface === 'terminal' ? DEFAULT_THEME.bg : ink.bg }
     const now = await $.clock.now()
     const live = (await activities($)).filter(a => now - a.at < (a.state === 'running' ? RUNNING_MAX_MS : ACTIVITY_TTL_MS))
     const latest = [...live].reverse().find(a => a.state === 'running') ?? live[live.length - 1]
@@ -1197,7 +1203,7 @@ export const register: Register = (on, options) => {
       if (!c) return []
       const out: Seg[] = []
       if (c[0] > 0) out.push({ t: ` ?:${c[0]}`, c: GIT_COLOR['?'] ?? ADD_COLOR })
-      if (c[1] > 0) out.push({ t: ` M:${c[1]}`, c: GIT_COLOR.M ?? '#e5c07b' })
+      if (c[1] > 0) out.push({ t: ` M:${c[1]}`, c: GIT_COLOR.M ?? ink.warn })
       if (c[2] > 0) out.push({ t: ` D:${c[2]}`, c: theme.urgent })
       return out
     }
@@ -1214,7 +1220,7 @@ export const register: Register = (on, options) => {
       const isDim = !isBright && dimmed.has(n.id)
       const tone = t.flashTones[n.id] ?? 'orange'
       const iconColor = isIgnored ? theme.muted : (gitColor ?? (n.hidden ? theme.muted : n.kind === 'dir' ? theme.accent : theme.muted))
-      const nameColor = isIgnored ? theme.muted : (gitColor ?? (n.hidden ? theme.muted : theme.fg || undefined))
+      const nameColor = n.id === t.cursor ? theme.accent : isIgnored ? theme.muted : (gitColor ?? (n.hidden ? theme.muted : theme.fg || undefined))
       const loc = t.diff[n.id]
       const meta = t.showSize
         ? n.kind === 'dir'
@@ -1409,7 +1415,7 @@ export const register: Register = (on, options) => {
         <Client
           key="rows"
           module="./rows.tsx"
-          props={{ rows: specs, active: t.cursor, activeBg: theme.selection, hoverBg: faint(theme.selection), tones: SHIMMER, pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
+          props={{ rows: specs, active: t.cursor, activeBg: theme.selection, hoverBg: omarchy ? faint(theme.selection) : ink.raised, tones: SHIMMER, pointer, ...(bar ? { bar } : {}) } satisfies RowsProps}
         />
         <Box flexGrow={1} />
         {(t.selected || latest) && (
