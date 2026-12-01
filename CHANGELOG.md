@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- **A tighter status bar.** One row that wraps: branch (with a branch icon), ahead/behind, changes, the repo as a short `owner/repo` link, then the cache ring, a slim context bar with the tokens and percent beside it, and the buttons pushed to the right. The next task gets its own line only when there is one, with Continue beside it; "nothing queued" is gone.
+- Links show their label instead of the full URL.
+
 ## 0.10.0
 
 - **Floating widgets.** `/desk float`, `/atlas float`, `/gauge float` and `/git float` open a page as a small widget over the chat (desktop app) instead of a side-panel tab, each drawn as a glance: Desk shows the spec track and what is next, Atlas a constellation thumbnail, Gauge a small ring with the cache and turns left. New **`/pulse`**: a floating glance with the branch, ahead/behind, changes, PR checks, cache ring and context. Cockpit's cards have Float buttons.

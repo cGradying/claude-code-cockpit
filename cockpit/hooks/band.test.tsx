@@ -175,14 +175,16 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await text(ui)).toContain('72.5k')
   })
 
-  test(`${surface} band: a narrow window stacks the stats above the task`, async ($, on) => {
-    const { clock } = engine(on, 30)
+  test(`${surface} band: the task line shows only when there is a task`, async ($, on) => {
+    const { clock } = engine(on, 30, { tasks: '- [x] all done\n' })
     await start($)
     await clock.settle()
-    const wide = await text(await band($, surface, { bodyColumns: 140 }))
-    const narrow = await text(await band($, surface, { bodyColumns: 60 }))
-    expect(narrow).not.toBe(wide)
-    expect(narrow).toContain('Write PLAN-2.md')
+    const ui = await band($, surface)
+    const tree = await text(ui)
+    expect(tree).not.toContain('nothing queued')
+    expect(tree).not.toContain('Next  ')
+    expect(await ui.find({ key: 'continue' })).toBeUndefined()
+    expect(await ui.find({ key: 'gauge' })).toBeDefined()
   })
 
   test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {

@@ -219,17 +219,16 @@ export const register: Register = on => {
     const ciColor = ci === 'pass' ? ink.good : ci === 'fail' ? ink.hot : ci === 'pending' ? ink.warn : ink.faint
     const dirty = g ? g.staged + g.changed + g.untracked : 0
 
-    // The context as a capsule: the fill, a tick where auto-compaction runs, the figure inside.
+    // The context as a slim bar: the fill and a tick where auto-compaction runs; the figures sit beside it.
     const capsule = (w: number) => {
       const pct = Math.max(0, Math.min(100, ctxPct ?? 0))
-      const fillW = Math.max(pct > 0 ? 8 : 0, ((w - 4) * pct) / 100)
-      const tick = compactPct === null ? null : 2 + ((w - 4) * Math.min(100, compactPct)) / 100
+      const fillW = Math.max(pct > 0 ? 6 : 0, ((w - 2) * pct) / 100)
+      const tick = compactPct === null ? null : 1 + ((w - 2) * Math.min(100, compactPct)) / 100
       return (
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="20" viewBox="0 0 ${w} 20">` +
-        `<rect x=".5" y=".5" width="${w - 1}" height="19" rx="9.5" fill="${ink.surface}" stroke="${ink.border}"/>` +
-        `<rect x="2" y="2" width="${fillW.toFixed(1)}" height="16" rx="8" fill="${tone(ctxPct)}" opacity=".9"/>` +
-        (tick === null ? '' : `<line x1="${tick.toFixed(1)}" y1="4" x2="${tick.toFixed(1)}" y2="16" stroke="${ink.warn}" stroke-width="1.5" stroke-linecap="round"/>`) +
-        `<text x="${w - 9}" y="14" text-anchor="end" font-family="${FONT}" font-size="11" font-weight="600" fill="${ink.fg}" paint-order="stroke" stroke="${ink.surface}" stroke-width="3">${ctxText}</text>` +
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">` +
+        `<rect x=".5" y=".5" width="${w - 1}" height="9" rx="4.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
+        `<rect x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" rx="3.5" fill="${tone(ctxPct)}"/>` +
+        (tick === null ? '' : `<line x1="${tick.toFixed(1)}" y1="0" x2="${tick.toFixed(1)}" y2="10" stroke="${ink.warn}" stroke-width="1.5"/>`) +
         `</svg>`
       )
     }
@@ -249,17 +248,17 @@ export const register: Register = on => {
     // where the code stands: branch, ahead/behind, changes, the PR's checks, a link to the repo
     const code = g && g.error === null && g.branch && (
       <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
-        {Svg && <Svg source={iconSvg('link', ink.accent, 14)} alt="" width={14} height={14} />}
+        {Svg && <Svg source={iconSvg('branch', ink.accent, 14)} alt="" width={14} height={14} />}
         <Text size="footnote" weight="semibold" color={ink.fg}>{g.branch}</Text>
         {(g.ahead > 0 || g.behind > 0) && <Text size="footnote" color={ink.muted} tabular>{`↑${g.ahead} ↓${g.behind}`}</Text>}
         {dirty > 0 && <Text size="footnote" color={ink.warn} tabular>{`±${dirty}`}</Text>}
         {pr && (
           <Box flexDirection="row" gap={1} alignItems="center">
             {Svg ? <Svg source={dot(ciColor)} alt={`checks ${ci}`} width={10} height={10} /> : <Text color={ciColor}>●</Text>}
-            {Link && repoUrl ? <Link href={`${repoUrl}/pull/${pr.number}`} text={`#${pr.number}`} /> : <Text size="footnote" color={ink.muted}>{`#${pr.number}`}</Text>}
+            {Link && repoUrl ? <Link href={`${repoUrl}/pull/${pr.number}`} label={`#${pr.number}`} /> : <Text size="footnote" color={ink.muted}>{`#${pr.number}`}</Text>}
           </Box>
         )}
-        {Link && repoUrl && <Link key="gh" href={repoUrl} text="GitHub" />}
+        {Link && repoUrl && <Link key="gh" href={repoUrl} label={repoUrl.replace('https://github.com/', '')} />}
       </Box>
     )
 
@@ -267,7 +266,10 @@ export const register: Register = on => {
       <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
         <Svg source={ring()} alt={`Prompt cache: ${cache.label}`} width={20} height={20} />
         <Text size="footnote" weight="semibold" color={cacheColor}>{cache.label}</Text>
-        <Svg source={capsule(150)} alt={`Context ${ctxPct ?? 0}% used`} width={150} height={20} />
+        <Box width={1} />
+        <Svg source={capsule(110)} alt={`Context ${ctxPct ?? 0}% used${compactPct === null ? '' : `; compacts at ${Math.round(compactPct)}%`}`} width={110} height={10} />
+        {usage.context.tokens !== undefined && <Text size="footnote" color={ink.muted} tabular>{`${(usage.context.tokens / 1000).toFixed(1)}k`}</Text>}
+        <Text size="footnote" weight="semibold" color={tone(ctxPct)} tabular>{`${ctxPct ?? 0}%`}</Text>
         {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
         {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
         {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
@@ -287,50 +289,43 @@ export const register: Register = on => {
       </Box>
     )
 
-    const upNext = (
-      <Box flexGrow={1} flexShrink={1} minWidth={10}>
-        <Text wrap="truncate-end">
-          <Text weight="semibold" color={ink.accent}>{'Next  '}</Text>
-          {task ? <Text color={ink.fg}>{task}</Text> : <Text color={ink.faint}>nothing queued</Text>}
-        </Text>
+    // the next task gets its own line only when there is one
+    const upNext = task && (
+      <Box flexDirection="row" gap={1} alignItems="center">
+        <Box flexGrow={1} flexShrink={1} minWidth={10}>
+          <Text wrap="truncate-end">
+            <Text weight="semibold" color={ink.accent}>{'Next  '}</Text>
+            <Text color={ink.fg}>{task}</Text>
+          </Text>
+        </Box>
+        {!e.props.isWorking && <Button key="continue" label="Continue" variant="primary" hotkey="c" onPress={() => void send($, continueText(task, file))} />}
       </Box>
     )
 
     const buttons = (
       <Box flexDirection="row" gap={1} flexWrap="wrap">
         {!e.props.isWorking && needsCompact && <Button key="compact" label={`Compact ${ctxPct}%`} variant="primary" hotkey="k" onPress={() => compactNow($, file)} />}
-        {!e.props.isWorking && task && <Button key="continue" label="Continue" variant="primary" hotkey="c" onPress={() => void send($, continueText(task, file))} />}
         <Button key="gauge" label="Gauge" variant="secondary" hotkey="u" onPress={() => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined))} />
         <Button key="git" label="Git" variant="secondary" hotkey="g" onPress={() => void openGit($)} />
         <Button key="details" label="Mods" variant="secondary" hotkey="d" onPress={() => void openPanel($)} />
       </Box>
     )
 
-    // Wide: one bar. Narrow: code and session on top, the task and buttons below.
-    const isNarrow = (e.props.bodyColumns ?? 120) < 96
+    // One row that wraps: where the code stands, the session, then the buttons pushed right.
+    // The next task, when there is one, sits on its own line below.
     const bar = Svg ? { borderStyle: 'round', borderColor: ink.border, backgroundColor: ink.surface, paddingX: 1 } : {}
     return (
       <Box flexDirection="column">
-        {isNarrow ? (
-          <Box flexDirection="column" {...bar}>
-            <Box flexDirection="row" gap={2} alignItems="center" flexWrap="wrap">
-              {code}
-              {code && sep}
-              {session}
-            </Box>
-            <Box flexDirection="row" alignItems="center">{upNext}</Box>
-            {buttons}
-          </Box>
-        ) : (
-          <Box flexDirection="row" alignItems="center" gap={2} {...bar}>
+        <Box flexDirection="column" {...bar}>
+          <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
             {code}
             {code && sep}
             {session}
-            {sep}
-            {upNext}
+            <Box flexGrow={1} />
             {buttons}
           </Box>
-        )}
+          {upNext}
+        </Box>
         {below}
       </Box>
     )

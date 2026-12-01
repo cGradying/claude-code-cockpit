@@ -58,6 +58,7 @@ export const FONT = "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Rob
 
 // Icons: 16×16, 1.5 stroke, round caps, drawn here so they match each other.
 const PATHS = {
+  branch: '<circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="5.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 7.3c0 3-7 2-7 3.4"/>',
   graph: '<circle cx="4" cy="4" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="7" cy="12" r="2"/><path d="M5.8 4.3 10 4.8M5 5.8l1.4 4.4M10.8 6.6 8.2 10.4"/>',
   orbit: '<circle cx="8" cy="8" r="1.6"/><circle cx="8" cy="8" r="4.2" stroke-dasharray="1.6 2.2"/><circle cx="8" cy="8" r="6.6"/><circle cx="14.6" cy="8" r="1.1" fill="currentColor" stroke="none"/>',
   gauge: '<path d="M2.5 11.5a5.5 5.5 0 1 1 11 0"/><path d="M8 11.5 10.8 6.8"/><circle cx="8" cy="11.5" r="1"/>',
