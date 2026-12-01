@@ -33,6 +33,12 @@ const git = atom({ plugin: 'cockpit', key: 'git' } as const, null)
 const savvyFlow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const savvyAgents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
 
+// What the flow capsule last showed, so it animates only when something changes: it opens when a
+// flow starts, its fill slides when a step lands, and a finished flow stays full for a while.
+const FLOW_MOTION_MS = 1_200
+const FLOW_DONE_HOLD_MS = 90_000
+let flowSeen = { key: '', frac: 0, changedAt: 0, fromFrac: 0, opened: false, finishedAt: 0 }
+
 // Read once per load: the repo's web address and where compaction runs (a share of the window).
 let repoUrl: string | null | undefined
 let compactPct: number | null = null
@@ -218,6 +224,33 @@ export const register: Register = on => {
     const cacheColor = cache.color === 'hot' ? ink.hot : cache.color === 'warn' ? ink.warn : cache.label === 'working' ? ink.accent : ink.good
     const ctxText = usage.context.tokens === undefined ? 'context' : `${(usage.context.tokens / 1000).toFixed(1)}k · ${ctxPct ?? 0}%`
 
+    // savvy-flow: always shown beside the context. Idle it is a short empty capsule; a running flow
+    // opens it to full width with its steps; a finished one stays full and green for a while.
+    const finishedFresh = !!flow?.isFinished && (flowSeen.finishedAt === 0 || now - flowSeen.finishedAt < FLOW_DONE_HOLD_MS)
+    const flowShown = flow && (!flow.isFinished || finishedFresh) ? flow : null
+    const flowFrac = !flowShown ? 0 : flowShown.isFinished ? 1 : flowShown.total ? Math.min(1, flowShown.done / flowShown.total) : 0
+    const flowWhere = !flowShown
+      ? 'No flow'
+      : flowShown.isFinished ? 'Done'
+      : flowShown.phase === 'plan' ? 'Planning'
+      : flowShown.phase === 'design' ? 'Designing'
+      : flowShown.total ? `${flowShown.done}/${flowShown.total} steps`
+      : `${flowShown.running} running`
+    {
+      const key = flowShown ? `${flowShown.title}|${flowShown.isFinished}` : ''
+      const opening = key !== '' && !flowSeen.opened
+      if (key !== flowSeen.key || flowFrac !== flowSeen.frac) {
+        flowSeen = {
+          key, frac: flowFrac, changedAt: now,
+          fromFrac: opening ? 0 : flowSeen.frac,
+          opened: key !== '',
+          finishedAt: flow?.isFinished ? flowSeen.finishedAt || now : 0,
+        }
+      }
+    }
+    const flowMoving = now - flowSeen.changedAt < FLOW_MOTION_MS
+    const flowColor = flowShown?.isFinished ? ink.good : ink.accent
+
     // the branch's pull request and its checks, when gh knows them
     const pr = g?.prs?.find(p => p.head === g.branch) ?? null
     const ci = pr ? pr.checks : null
@@ -247,6 +280,35 @@ export const register: Register = on => {
         `</svg>`
       )
     }
+    // The flow capsule. The motion is CSS inside the drawing, so it runs where the SVG is an image
+    // and stops for anyone who asked for less motion.
+    const FLOW_IDLE_W = 24
+    const FLOW_W = 120
+    const flowCapsule = () => {
+      const w = flowShown ? FLOW_W : FLOW_IDLE_W
+      const fillW = Math.max(flowFrac > 0 ? 6 : 0, (w - 3) * flowFrac)
+      const ease = 'cubic-bezier(.16,1,.3,1)'
+      const from = flowSeen.fromFrac > 0 && fillW > 0 ? Math.min(1, ((w - 3) * flowSeen.fromFrac) / fillW) : 0
+      const motion = flowMoving && flowShown
+        ? `<style>` +
+          `.cap{transform-box:fill-box;transform-origin:left center;animation:open .42s ${ease} both}` +
+          `.fill{transform-box:fill-box;transform-origin:left center;animation:fill .6s ${ease} .12s both}` +
+          `@keyframes open{from{transform:scaleX(${(FLOW_IDLE_W / FLOW_W).toFixed(3)})}to{transform:none}}` +
+          `@keyframes fill{from{transform:scaleX(${from.toFixed(3)})}to{transform:none}}` +
+          `@media (prefers-reduced-motion:reduce){.cap,.fill{animation:none}}` +
+          `</style>`
+        : ''
+      return (
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">${motion}` +
+        `<g class="cap"><rect x=".5" y=".5" width="${w - 1}" height="9" rx="4.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
+        (fillW > 0 ? `<rect class="fill" x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" rx="3.5" fill="${flowColor}"/>` : '') +
+        `</g></svg>`
+      )
+    }
+    const textBar = (frac: number, cells: number) => {
+      const n = Math.round(cells * frac)
+      return { on: '▰'.repeat(n), off: '▱'.repeat(cells - n) }
+    }
     const dot = (color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${color}"/></svg>`
     const sep = <Text color={ink.border}>│</Text>
 
@@ -267,33 +329,6 @@ export const register: Register = on => {
       </Box>
     )
 
-    const session = Svg ? (
-      <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
-        <Svg source={ring()} alt={`Prompt cache: ${cache.label}`} width={20} height={20} />
-        <Text size="footnote" weight="semibold" color={cacheColor}>{cache.label}</Text>
-        <Box width={1} />
-        <Svg source={capsule(110)} alt={`Context ${ctxPct ?? 0}% used${compactPct === null ? '' : `; compacts at ${Math.round(compactPct)}%`}`} width={110} height={10} />
-        {usage.context.tokens !== undefined && <Text size="footnote" color={ink.muted} tabular>{`${(usage.context.tokens / 1000).toFixed(1)}k`}</Text>}
-        <Text size="footnote" weight="semibold" color={tone(ctxPct)} tabular>{`${ctxPct ?? 0}%`}</Text>
-        {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
-        {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
-        {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
-      </Box>
-    ) : (
-      <Box flexDirection="row" gap={2} flexShrink={0}>
-        <Text bold color={cacheColor}>{`${cache.glyph} ${cache.label}`}</Text>
-        {usage.context.tokens !== undefined && (
-          <Text>
-            <Text dimColor>ctx </Text>
-            <Text color={(ctxPct ?? 0) >= 60 ? tone(ctxPct) : undefined}>{`${(usage.context.tokens / 1000).toFixed(1)}k${ctxPct !== undefined && ctxPct >= 60 ? ` ${ctxPct}%` : ''}`}</Text>
-          </Text>
-        )}
-        {five !== undefined && five >= 60 && <Text color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
-        {week !== undefined && week >= 60 && <Text color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
-        {isUp === false && <Text color={ink.hot}>9router down</Text>}
-      </Box>
-    )
-
     // Buttons as one-row text chips: the app's native buttons are taller than a row of the band, so a
     // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
     const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) => (
@@ -301,6 +336,70 @@ export const register: Register = on => {
         <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
       </Button>
     )
+    const session = Svg ? (
+      <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+        <Svg source={ring()} alt={`Prompt cache: ${cache.label}`} width={20} height={20} />
+        <Text size="footnote" weight="semibold" color={cacheColor}>{cache.label}</Text>
+        <Box width={1} />
+        <Svg source={capsule(110)} alt={`Context ${ctxPct ?? 0}% used${compactPct === null ? '' : `; compacts at ${Math.round(compactPct)}%`}`} width={110} height={10} />
+        <Text size="footnote" weight="semibold" color={tone(ctxPct)} tabular>{`${ctxPct ?? 0}%`}</Text>
+        {usage.context.tokens !== undefined && <Text size="footnote" color={ink.muted} tabular>{`${(usage.context.tokens / 1000).toFixed(1)}k`}</Text>}
+        <Box width={2} />
+        <Svg
+          source={flowCapsule()}
+          alt={flowShown ? `${flowShown.title}: ${flowWhere}` : 'No flow running'}
+          width={flowShown ? FLOW_W : FLOW_IDLE_W}
+          height={10}
+        />
+        {flowShown ? (
+          <Box flexDirection="row" gap={1} alignItems="center" flexShrink={1} minWidth={8}>
+            <Text size="footnote" weight="semibold" color={flowColor} tabular>{flowWhere}</Text>
+            <Text size="footnote" color={ink.fg} wrap="truncate-end">{flowShown.title}</Text>
+          </Box>
+        ) : (
+          <Text size="footnote" color={ink.faint}>{flowWhere}</Text>
+        )}
+        {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
+        {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
+        {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
+        {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
+      </Box>
+    ) : (
+      // The terminal gets a line of its own: text bars instead of drawings, one separator between
+      // groups, and the flow right after the context so both read as one gauge.
+      (() => {
+        const ctxBar = textBar(Math.max(0, Math.min(100, ctxPct ?? 0)) / 100, 8)
+        const flowBar = textBar(flowFrac, 6)
+        return (
+          <Box flexDirection="row" gap={1} flexShrink={1} flexWrap="wrap">
+            <Text bold color={cacheColor}>{`${cache.glyph} ${cache.label}`}</Text>
+            {sep}
+            <Text>
+              <Text color={tone(ctxPct)}>{ctxBar.on}</Text>
+              <Text color={ink.border}>{ctxBar.off}</Text>
+              <Text color={tone(ctxPct)} bold>{` ${ctxPct ?? 0}%`}</Text>
+              {usage.context.tokens !== undefined && <Text dimColor>{` ${(usage.context.tokens / 1000).toFixed(1)}k`}</Text>}
+            </Text>
+            {sep}
+            {flowShown ? (
+              <Text wrap="truncate-end">
+                <Text color={flowColor}>{flowBar.on}</Text>
+                <Text color={ink.border}>{flowBar.off}</Text>
+                <Text color={flowColor} bold>{` ${flowWhere}`}</Text>
+                <Text>{` ${flowShown.title}`}</Text>
+              </Text>
+            ) : (
+              <Text dimColor>{`${flowBar.off} ${flowWhere}`}</Text>
+            )}
+            {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
+            {five !== undefined && five >= 60 && <Text color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
+            {week !== undefined && week >= 60 && <Text color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
+            {isUp === false && <Text color={ink.hot}>9router down</Text>}
+          </Box>
+        )
+      })()
+    )
+
     // the next task gets its own line only when there is one
     const upNext = task && (
       <Box flexDirection="row" gap={1} alignItems="center">
@@ -313,37 +412,6 @@ export const register: Register = on => {
         {!e.props.isWorking && chip('continue', 'Continue', 'c', () => void send($, continueText(task, file)), true)}
       </Box>
     )
-
-    // The task's steps, while a /savvy-flow runs: a bar, the title and how far along it is.
-    const steps = flow && !flow.isFinished && (() => {
-      const frac = flow.total ? Math.min(1, flow.done / flow.total) : 0
-      const where =
-        flow.phase === 'plan' ? 'planning'
-        : flow.phase === 'design' ? 'designing'
-        : flow.total ? `${flow.done}/${flow.total} steps`
-        : `${flow.running} running`
-      const stepsSvg = (w: number) =>
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">` +
-        `<rect x=".5" y=".5" width="${w - 1}" height="9" rx="4.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
-        `<rect x="1.5" y="1.5" width="${Math.max(frac > 0 ? 6 : 0, (w - 3) * frac).toFixed(1)}" height="7" rx="3.5" fill="${ink.accent}"/>` +
-        `</svg>`
-      const cells = 12
-      const filled = Math.round(cells * frac)
-      return (
-        <Box flexDirection="row" gap={1} alignItems="center">
-          {Svg ? (
-            <Svg source={stepsSvg(110)} alt={`${flow.title}: ${where}`} width={110} height={10} />
-          ) : (
-            <Text color={ink.accent}>{'█'.repeat(filled)}<Text color={ink.border}>{'░'.repeat(cells - filled)}</Text></Text>
-          )}
-          <Box flexShrink={1} minWidth={8}>
-            <Text wrap="truncate-end" color={ink.fg} weight="semibold">{flow.title}</Text>
-          </Box>
-          <Text color={ink.muted} tabular>{where}</Text>
-          {crew > 0 && chip('agents', `${crew} agents`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
-        </Box>
-      )
-    })()
 
     const buttons = (
       <Box flexDirection="row" columnGap={1} flexWrap="wrap">
@@ -360,12 +428,11 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" rowGap={1}>
         <Box flexDirection="column" {...bar}>
-          <Box flexDirection="row" alignItems="center" columnGap={3} flexWrap="wrap">
+          <Box flexDirection="row" alignItems="center" columnGap={2} rowGap={0} flexWrap="wrap">
             {code}
             {code && sep}
             {session}
           </Box>
-          {steps}
           {upNext}
         </Box>
         <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">

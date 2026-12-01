@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- **The flow sits beside the context, always.** The bar's second group reads cache, context, then the savvy-flow capsule. With nothing running it is a short empty capsule and "No flow". When a flow starts the capsule opens to full width, its fill slides as steps land ("3/7 steps", then the title), and a finished flow stays full and green for 90 seconds. The motion is CSS inside the drawing and stops when the system asks for less motion.
+- **Desktop and terminal each get their own layout.** The desktop app draws capsules and rings in the rounded bar. The terminal draws one dense line: cache, a text bar for the context, a text bar for the flow, then limits, with one separator between groups.
+- **Tighter bar.** Groups sit two columns apart instead of three, and the percent now comes before the token count.
+
 ## 0.12.0
 
 - **Task steps in the bar.** While a `/savvy-flow` runs, the bar gets a line with a green steps bar, the task title and how far along it is (`3/7 steps`, or planning / designing), plus an **N agents** chip that opens the agents panel. savvy-progress no longer draws its own row above the prompt, so there is one bar, not two. The line goes away when the flow finishes.
