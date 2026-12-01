@@ -254,14 +254,14 @@ export function register(on, options) {
     const ink = await inkOf($);
     // One row: a green play mark, how many edits, which files, and a chip that opens the replay.
     return stack(Box({
-      flexDirection: "row", alignItems: "center", gap: 1, paddingX: 1,
+      flexDirection: "row", alignItems: "center", gap: 1,
       children: [
         Svg ? Svg({ source: playSvg(ink.accent), alt: "", width: 14, height: 14 }) : Text({ color: ink.accent, children: "▶" }),
         Text({ size: "footnote", weight: "semibold", color: ink.fg, children: hintText() }),
         Text({ size: "footnote", color: ink.faint, wrap: "truncate-end", children: hintFiles() }),
         Box({ width: 1 }),
         Button({ key: "open-replay", plain: true, hotkey: "r", onPress: () => openReplay($),
-          children: Text({ weight: "semibold", color: ink.bg, backgroundColor: ink.accent, children: "  Replay  " }) }),
+          children: Text({ weight: "semibold", color: ink.bg, backgroundColor: ink.accent, children: " Replay " }) }),
       ],
     }));
   });

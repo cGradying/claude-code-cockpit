@@ -293,7 +293,7 @@ export const register: Register = on => {
     // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
     const chip = (key: string, label: string, hotkey: string, onPress: () => void, isMain = false) => (
       <Button key={key} plain hotkey={hotkey} onPress={onPress}>
-        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{`  ${label}  `}</Text>
+        <Text weight="semibold" color={isMain ? ink.bg : ink.fg} backgroundColor={isMain ? ink.accent : ink.raised}>{` ${label} `}</Text>
       </Button>
     )
     // the next task gets its own line only when there is one
@@ -310,7 +310,7 @@ export const register: Register = on => {
     )
 
     const buttons = (
-      <Box flexDirection="row" columnGap={2} flexWrap="wrap" flexShrink={0}>
+      <Box flexDirection="row" columnGap={1} flexWrap="wrap">
         {!e.props.isWorking && needsCompact && chip('compact', `Compact ${ctxPct}%`, 'k', () => compactNow($, file), true)}
         {chip('gauge', 'Gauge', 'u', () => void $.clock.after(1, () => $.command.run({ command: 'gauge' }).catch(() => undefined)))}
         {chip('git', 'Git', 'g', () => void openGit($))}
@@ -331,7 +331,7 @@ export const register: Register = on => {
           </Box>
           {upNext}
         </Box>
-        <Box flexDirection="row" alignItems="center" columnGap={3} flexWrap="wrap">
+        <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
           <Box flexShrink={1}>{below}</Box>
           <Box flexGrow={1} />
           {buttons}

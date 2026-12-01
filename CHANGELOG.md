@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- **A tighter button row** under the bar: chips have one space of padding instead of two, one column between them, and the Replay hint and its chip sit closer, so the row fits on one line in a narrower window.
+
 ## 0.11.0
 
 - **Every right-side page in one look.** Replay, Git, the agents panel and the file tree now use the same Monokai-green palette as Desk, Atlas, Gauge and the bar, in light and dark.
