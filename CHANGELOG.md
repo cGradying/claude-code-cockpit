@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- **"no repo" instead of a blank.** Outside a git repository the code slot says `no repo` (and `detached` on a detached HEAD) instead of sitting empty.
+- **The flow capsule opens once.** It used to replay its opening on every step, shrinking and re-growing; now it opens when a flow starts and only the fill grows on each step.
+- **Different motions.** A running flow's fill carries drifting stripes; a flow still planning shows a comet crossing the empty capsule; a finished one flashes twice. An agent that reports steps grows its bar to the new step and a gloss runs along it. Agents without steps each get one of four idle motions (bounce, comet, breathing dots, drifting stripes), picked by the agent so neighbours differ, each with its own phase. While a turn runs, the cache ring's arc orbits. In the terminal each agent steps through its own spinner. All of it stops under reduced motion.
+
 ## 0.16.0
 
 - **Running agents in the bar.** Each running subagent gets its own line under the gauges, up to three: a small bar of its reported steps (or a slow sweep when it reports none, still under reduced motion), its type, its task and step note, `2/4`, and how long it has run, ticking each second. More than three adds a "+N more running" button that opens the agents panel. Finished agents stay in the panel only. The terminal shows the same as text lines.

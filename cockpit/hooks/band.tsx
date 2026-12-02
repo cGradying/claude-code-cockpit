@@ -45,7 +45,29 @@ const clockText = (ms: number) => {
 // flow starts, its fill slides when a step lands, and a finished flow stays full for a while.
 const FLOW_MOTION_MS = 1_200
 const FLOW_DONE_HOLD_MS = 90_000
-let flowSeen = { key: '', frac: 0, changedAt: 0, fromFrac: 0, opened: false, finishedAt: 0 }
+let flowSeen = { key: '', frac: 0, changedAt: 0, fromFrac: 0, opened: false, isOpening: false, finishedAt: 0 }
+// Each running agent's last step fraction, so a new step grows the bar from where it was.
+const agentSeen = new Map<string, { frac: number; from: number; changedAt: number }>()
+const AGENT_MOTION_MS = 900
+// Terminal: the band redraws each second while agents run, so each agent steps through its own
+// four-frame spinner, one frame a second.
+const SPINNERS = [['◐', '◓', '◑', '◒'], ['▖', '▘', '▝', '▗'], ['·', '•', '●', '•'], ['⠋', '⠙', '⠸', '⠴']]
+// A stable number per name: the same agent keeps the same idle animation and phase across redraws.
+// (FNV-1a, high bits: a plain *31 hash put every short id on the same motion.)
+const hashOf = (s: string) => {
+  let x = 2166136261
+  for (const c of s) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0
+  return x >>> 16
+}
+// Every drawing's motion stops for anyone who asked for less.
+const motion = (css: string) =>
+  `<style>${css}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>`
+// Diagonal stripes across a w x h strip, drifting one period to the right on a loop.
+const stripes = (w: number, h: number, color: string, opacity: number, cls = 'st') => {
+  let d = ''
+  for (let x = -h - 8; x < w + 8; x += 6) d += `M${x} ${h}L${x + h} 0h3L${x + 3} ${h}z`
+  return `<path class="${cls}" d="${d}" fill="${color}" opacity="${opacity}"/>`
+}
 
 // Read once per load: the repo's web address and where compaction runs (a share of the window).
 let repoUrl: string | null | undefined
@@ -255,6 +277,7 @@ export const register: Register = on => {
           key, frac: flowFrac, changedAt: now,
           fromFrac: opening ? 0 : flowSeen.frac,
           opened: key !== '',
+          isOpening: opening,
           finishedAt: flow?.isFinished ? flowSeen.finishedAt || now : 0,
         }
       }
@@ -284,10 +307,15 @@ export const register: Register = on => {
     // The prompt cache's hour as a ring that empties.
     const ring = (size = 20) => {
       const C = 2 * Math.PI * 7
+      // While a turn runs the cache is being written: a short arc orbits the ring instead.
+      const working = cache.label === 'working'
       return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 20 20">` +
+        (working ? motion('.orb{transform-origin:10px 10px;animation:orb 1.1s linear infinite}@keyframes orb{to{transform:rotate(360deg)}}') : '') +
         `<circle cx="10" cy="10" r="7" fill="none" stroke="${ink.border}" stroke-width="2.5"/>` +
-        `<circle cx="10" cy="10" r="7" fill="none" stroke="${cacheColor}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(Math.max(0.02, cache.frac) * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 10 10)"/>` +
+        (working
+          ? `<circle class="orb" cx="10" cy="10" r="7" fill="none" stroke="${cacheColor}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(C * 0.28).toFixed(1)} ${C.toFixed(1)}"/>`
+          : `<circle cx="10" cy="10" r="7" fill="none" stroke="${cacheColor}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(Math.max(0.02, cache.frac) * C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 10 10)"/>`) +
         `</svg>`
       )
     }
@@ -295,24 +323,39 @@ export const register: Register = on => {
     // and stops for anyone who asked for less motion.
     const FLOW_IDLE_W = 24
     const FLOW_W = 120
+    // Motions, each with its own job: the capsule opens once when a flow starts; the fill grows
+    // from the last step; a running flow's fill carries drifting stripes; a flow still planning
+    // (no steps yet) has a comet crossing the empty capsule; a finished one flashes twice.
     const flowCapsule = () => {
       const w = flowShown ? FLOW_W : FLOW_IDLE_W
       const fillW = Math.max(flowFrac > 0 ? 6 : 0, (w - 3) * flowFrac)
       const ease = 'cubic-bezier(.16,1,.3,1)'
       const from = flowSeen.fromFrac > 0 && fillW > 0 ? Math.min(1, ((w - 3) * flowSeen.fromFrac) / fillW) : 0
-      const motion = flowMoving && flowShown
-        ? `<style>` +
-          `.cap{transform-box:fill-box;transform-origin:left center;animation:open .42s ${ease} both}` +
-          `.fill{transform-box:fill-box;transform-origin:left center;animation:fill .6s ${ease} .12s both}` +
-          `@keyframes open{from{transform:scaleX(${(FLOW_IDLE_W / FLOW_W).toFixed(3)})}to{transform:none}}` +
-          `@keyframes fill{from{transform:scaleX(${from.toFixed(3)})}to{transform:none}}` +
-          `@media (prefers-reduced-motion:reduce){.cap,.fill{animation:none}}` +
-          `</style>`
-        : ''
+      const isRunning = !!flowShown && !flowShown.isFinished
+      const isPlanning = isRunning && fillW === 0
+      let css = ''
+      if (flowMoving && flowShown) {
+        if (flowSeen.isOpening) {
+          css += `.cap{transform-box:fill-box;transform-origin:left center;animation:open .42s ${ease} both}` +
+            `@keyframes open{from{transform:scaleX(${(FLOW_IDLE_W / FLOW_W).toFixed(3)})}to{transform:none}}`
+        }
+        css += `.fill{transform-box:fill-box;transform-origin:left center;animation:fill .6s ${ease} .12s both}` +
+          `@keyframes fill{from{transform:scaleX(${from.toFixed(3)})}to{transform:none}}`
+        if (flowShown.isFinished) css += `.fill{animation:fill .6s ${ease} both,done .5s ease-in-out .6s 2}@keyframes done{50%{opacity:.35}}`
+      }
+      if (isRunning && !isPlanning) css += `.st{animation:st .9s linear infinite}@keyframes st{to{transform:translateX(6px)}}`
+      if (isPlanning) css += `.comet{animation:comet 1.5s cubic-bezier(.45,0,.55,1) infinite}@keyframes comet{from{transform:translateX(-34px)}to{transform:translateX(${w}px)}}`
       return (
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">${motion}` +
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">${css ? motion(css) : ''}` +
+        `<defs><clipPath id="in"><rect x="1.5" y="1.5" width="${w - 3}" height="7" rx="3.5"/></clipPath>` +
+        `<linearGradient id="cg"><stop offset="0" stop-color="${flowColor}" stop-opacity="0"/><stop offset="1" stop-color="${flowColor}"/></linearGradient></defs>` +
         `<g class="cap"><rect x=".5" y=".5" width="${w - 1}" height="9" rx="4.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
-        (fillW > 0 ? `<rect class="fill" x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" rx="3.5" fill="${flowColor}"/>` : '') +
+        (fillW > 0
+          ? `<g class="fill"><rect x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" rx="3.5" fill="${flowColor}"/>` +
+            (isRunning ? `<g clip-path="url(#in)"><svg x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" overflow="hidden">${stripes(fillW, 7, '#ffffff', 0.22)}</svg></g>` : '') +
+            `</g>`
+          : '') +
+        (isPlanning ? `<g clip-path="url(#in)"><rect class="comet" x="1.5" y="1.5" width="32" height="7" rx="3.5" fill="url(#cg)"/></g>` : '') +
         `</g></svg>`
       )
     }
@@ -338,7 +381,13 @@ export const register: Register = on => {
         )}
         {Link && repoUrl && <Link key="gh" href={repoUrl} label={repoUrl.replace('https://github.com/', '')} />}
       </Box>
-    )
+    ) || (g && (g.error !== null || !g.branch) && (
+      // outside a repository (or on a detached HEAD) the slot says so instead of sitting empty
+      <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+        {Svg && <Svg source={iconSvg('branch', ink.faint, 14)} alt="" width={14} height={14} />}
+        <Text size="footnote" color={ink.faint}>{g.error !== null ? 'no repo' : 'detached'}</Text>
+      </Box>
+    ))
 
     // Buttons as one-row text chips: the app's native buttons are taller than a row of the band, so a
     // wrapped row of them spilled over the bar's border. A chip is exactly one row, so it never does.
@@ -477,18 +526,52 @@ export const register: Register = on => {
       )
       // Each running agent on its own line under the gauges: its steps as a bar when it reports
       // them, otherwise a slow sweep (still under reduced motion), then its type, task and time.
-      const agentBar = (frac: number | null, w: number) => {
-        const sweep = frac === null
-          ? `<style>.sw{animation:sw 1.6s cubic-bezier(.45,0,.55,1) infinite alternate}` +
-            `@keyframes sw{from{transform:translateX(0)}to{transform:translateX(${w - 26}px)}}` +
-            `@media (prefers-reduced-motion:reduce){.sw{animation:none}}</style>` +
-            `<rect class="sw" x="1.5" y="1.5" width="22" height="5" rx="2.5" fill="${ink.accent}" opacity=".7"/>`
-          : `<rect x="1.5" y="1.5" width="${Math.max(frac > 0 ? 5 : 0, (w - 3) * frac).toFixed(1)}" height="5" rx="2.5" fill="${ink.accent}"/>`
+      // An agent with steps: its fill grows from the last step and a gloss runs along it. An agent
+      // without steps gets one of four idle motions, picked by its id so neighbours differ and each
+      // keeps its own across redraws: bounce, comet, breathing dots or drifting stripes. The source
+      // only changes when the steps do, so a redraw never restarts a motion mid-way.
+      const agentBar = (a: (typeof running)[number], frac: number | null, w: number) => {
+        const h = hashOf(`${a.type}:${a.id}`)
+        const lag = `-${((h % 997) / 997 * 1.6).toFixed(2)}s`
+        const c = ink.accent
+        let body: string
+        let css: string
+        if (frac !== null) {
+          const fillW = Math.max(frac > 0 ? 5 : 0, (w - 3) * frac)
+          const seen = agentSeen.get(a.id)
+          if (!seen || seen.frac !== frac) agentSeen.set(a.id, { frac, from: seen ? seen.frac : 0, changedAt: now })
+          const s = agentSeen.get(a.id)!
+          const from = fillW > 0 ? Math.min(1, ((w - 3) * s.from) / fillW) : 0
+          const growing = now - s.changedAt < AGENT_MOTION_MS
+          css = (growing ? `.f{transform-box:fill-box;transform-origin:left center;animation:f .55s cubic-bezier(.16,1,.3,1) both}@keyframes f{from{transform:scaleX(${from.toFixed(3)})}to{transform:none}}` : '') +
+            `.gl{animation:gl 2.2s ease-in-out ${lag} infinite}@keyframes gl{from{transform:translateX(-14px)}to{transform:translateX(${(fillW + 14).toFixed(0)}px)}}`
+          body = fillW > 0
+            ? `<g class="f"><rect x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="5" rx="2.5" fill="${c}"/>` +
+              `<svg x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="5" overflow="hidden"><rect class="gl" x="0" y="0" width="9" height="5" fill="#ffffff" opacity=".35" transform="skewX(-20)"/></svg></g>`
+            : ''
+        } else {
+          const kind = h % 4
+          if (kind === 0) {
+            css = `.m{animation:m 1.6s cubic-bezier(.45,0,.55,1) ${lag} infinite alternate}@keyframes m{to{transform:translateX(${w - 26}px)}}`
+            body = `<rect class="m" x="1.5" y="1.5" width="22" height="5" rx="2.5" fill="${c}" opacity=".75"/>`
+          } else if (kind === 1) {
+            css = `.m{animation:m 1.4s linear ${lag} infinite}@keyframes m{from{transform:translateX(-30px)}to{transform:translateX(${w}px)}}`
+            body = `<defs><linearGradient id="g"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset="1" stop-color="${c}"/></linearGradient></defs>` +
+              `<svg x="1.5" y="1.5" width="${w - 3}" height="5" overflow="hidden"><rect class="m" x="0" y="0" width="28" height="5" rx="2.5" fill="url(#g)"/></svg>`
+          } else if (kind === 2) {
+            css = `.d{animation:d 1.2s ease-in-out infinite}.d2{animation-delay:.2s}.d3{animation-delay:.4s}@keyframes d{0%,100%{opacity:.2}40%{opacity:1}}`
+            body = [-9, 0, 9].map((dx, i) => `<circle class="d${i ? ` d${i + 1}` : ''}" cx="${w / 2 + dx}" cy="4" r="2" fill="${c}"/>`).join('')
+          } else {
+            css = `.st{animation:st .8s linear infinite}@keyframes st{to{transform:translateX(6px)}}`
+            body = `<svg x="1.5" y="1.5" width="${w - 3}" height="5" overflow="hidden">${stripes(w - 3, 5, c, 0.6)}</svg>`
+          }
+        }
         return (
-          `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="8" viewBox="0 0 ${w} 8">` +
-          `<rect x=".5" y=".5" width="${w - 1}" height="7" rx="3.5" fill="${ink.bg}" stroke="${ink.border}"/>${sweep}</svg>`
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="8" viewBox="0 0 ${w} 8">${motion(css)}` +
+          `<rect x=".5" y=".5" width="${w - 1}" height="7" rx="3.5" fill="${ink.bg}" stroke="${ink.border}"/>${body}</svg>`
         )
       }
+      for (const id of agentSeen.keys()) if (!running.some(a => a.id === id)) agentSeen.delete(id)
       const agentRows = crewRunning > 0 && (
         <Box flexDirection="column" rowGap={0}>
           {running.slice(0, AGENT_ROWS).map(a => {
@@ -497,7 +580,7 @@ export const register: Register = on => {
             return (
               <Box key={a.id} flexDirection="row" gap={1} alignItems="center">
                 <Box width={ICON} flexShrink={0} />
-                <Svg source={agentBar(frac, 60)} alt={`${a.description}: ${steps || 'running'}`} width={60} height={8} />
+                <Svg source={agentBar(a, frac, 60)} alt={`${a.description}: ${steps || 'running'}`} width={60} height={8} />
                 <Text size="footnote" weight="semibold" color={ink.accent}>{a.type}</Text>
                 <Box flexShrink={1} minWidth={8}>
                   <Text size="footnote" color={ink.fg} wrap="truncate-end">{a.stepNote ? `${a.description} · ${a.stepNote}` : a.description}</Text>
@@ -545,7 +628,7 @@ export const register: Register = on => {
           const bar = textBar(frac, 4)
           return (
             <Text key={a.id} wrap="truncate-end">
-              <Text color={ink.accent}>{a.stepTotal ? bar.on : '◐'}</Text>
+              <Text color={ink.accent}>{a.stepTotal ? bar.on : SPINNERS[hashOf(`${a.type}:${a.id}`) % SPINNERS.length][Math.floor(now / 1000) % 4]}</Text>
               <Text color={ink.border}>{a.stepTotal ? bar.off : ''}</Text>
               <Text color={ink.accent} bold>{` ${a.type}`}</Text>
               <Text>{` ${a.description}`}</Text>

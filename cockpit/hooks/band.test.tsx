@@ -247,6 +247,62 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(tree).toContain('Agents 2')
   })
 
+  test(`${surface} band: says "no repo" outside a git repository`, async ($, on) => {
+    const { clock } = engine(on, 30)
+    const g = { files: [], log: [], worktrees: [], merged: [], prs: null, mergedHeads: [], at: 1_000_000, ghAt: 0,
+      error: 'This folder is not a git repository.', branch: '', staged: 0, changed: 0, untracked: 0, ahead: 0, behind: 0 }
+    on('state.get', (_, e, next) => {
+      const ref = e as unknown as { plugin: string; key: string }
+      if (ref.plugin === 'cockpit' && ref.key === 'git') return { value: { value: g, version: 1 } } as never
+      return next(e)
+    })
+    await start($)
+    await clock.settle()
+    expect(await text(await band($, surface))).toContain('no repo')
+  })
+
+  if (surface === 'desktop') {
+    test('desktop band: agents get different motions, and a step bar grows and glosses', async ($, on) => {
+      const { clock } = engine(on, 30)
+      const agents = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'].map((id, i) => ({
+        id, type: 'worker', description: `Task ${i}`, status: 'running', startedAt: 1_000_000 - 1_000,
+        ...(i === 0 ? { stepDone: 1, stepTotal: 3 } : {}),
+      }))
+      on('state.get', (_, e, next) => {
+        const ref = e as unknown as { plugin: string; key: string }
+        if (ref.plugin === 'savvy-progress' && ref.key === 'agents') return { value: { value: agents, version: 1 } } as never
+        return next(e)
+      })
+      await start($)
+      await clock.settle()
+      const tree = await text(await band($, 'desktop'))
+      expect(tree).toContain('@keyframes gl') // the step bar's gloss
+      expect(tree).toContain('@keyframes f{') // and its growth to the new step
+      // bounce, comet, dots, stripes (b2 and c3 draw two different ones)
+      const idle = ['@keyframes m{to{transform:translateX(34px)', '@keyframes m{from{transform:translateX(-30px)', '@keyframes d{', '@keyframes st{']
+      expect(idle.filter(k => tree.includes(k)).length).toBeGreaterThan(1) // the two idle agents do not share one motion
+    })
+
+    test('desktop band: the flow capsule opens once, not on every step', async ($, on) => {
+      const { clock } = engine(on, 30)
+      const flow = { title: 'Ship it', phase: 'build', done: 1, total: 4, running: 1, isFinished: false }
+      on('state.get', (_, e, next) => {
+        const ref = e as unknown as { plugin: string; key: string }
+        if (ref.plugin === 'savvy-progress' && ref.key === 'flow') return { value: { value: flow, version: 1 } } as never
+        return next(e)
+      })
+      await start($)
+      await clock.settle()
+      const first = await text(await band($, 'desktop'))
+      expect(first).toContain('@keyframes open')
+      expect(first).toContain('@keyframes st') // a running flow's fill carries drifting stripes
+      flow.done = 2
+      const second = await text(await band($, 'desktop'))
+      expect(second).toContain('@keyframes fill') // the fill grows to the new step
+      expect(second).not.toContain('@keyframes open') // the capsule stays open
+    })
+  }
+
   test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {
     const { clock } = engine(on, 36)
     await start($, 18 * 60)
