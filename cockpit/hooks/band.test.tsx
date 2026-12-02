@@ -112,6 +112,24 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(tree).toContain('91%')
   })
 
+  test(`${surface} band: the 5h and week limits share one gauge`, async ($, on) => {
+    const { clock } = engine(on, 30, { five: 72, week: 40 })
+    await start($)
+    await clock.settle()
+    const tree = await text(await band($, surface))
+    expect(tree).toContain('72%')
+    expect(tree).toContain('40%') // the week shows beside the 5h even below 60%, in the same gauge
+    if (surface === 'desktop') expect(tree).toContain('5-hour limit 72% used, weekly limit 40% used')
+  })
+
+  test(`${surface} band: no limits gauge while both are under 60%`, async ($, on) => {
+    const { clock } = engine(on, 30, { five: 20, week: 30 })
+    await start($)
+    await clock.settle()
+    const tree = await text(await band($, surface))
+    expect(tree).not.toContain('5h')
+  })
+
   test(`${surface} band: Mods opens the cockpit page`, async ($, on) => {
     const { opened, clock } = engine(on, 30)
     await start($)

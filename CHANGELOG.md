@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+
+- **One limits gauge.** The 5-hour and weekly limits share one gauge: a small two-row bar (5h on top, week beneath) and `5h 72% · wk 40%`, each figure in its own tone. It appears once either passes 60%, and then shows both. The terminal shows the same as one text group.
+
 ## 0.17.0
 
 - **"no repo" instead of a blank.** Outside a git repository the code slot says `no repo` (and `detached` on a detached HEAD) instead of sitting empty.

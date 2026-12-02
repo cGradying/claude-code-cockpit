@@ -254,6 +254,13 @@ export const register: Register = on => {
     const five = limit('five_hour')
     const week = limit('seven_day')
     const tone = (pct?: number) => (pct === undefined ? ink.good : pct >= 85 ? ink.hot : pct >= COMPACT_AT ? ink.warn : ink.good)
+    // The 5-hour and weekly limits as one gauge: shown once either passes 60%, both figures together.
+    const limitsShown = (five ?? 0) >= 60 || (week ?? 0) >= 60
+    const limitParts = [
+      five !== undefined ? { label: '5h', pct: Math.round(five) } : null,
+      week !== undefined ? { label: 'wk', pct: Math.round(week) } : null,
+    ].filter((x): x is { label: string; pct: number } => x !== null)
+    const limitsAlt = limitParts.map(l => `${l.label === '5h' ? '5-hour' : 'weekly'} limit ${l.pct}% used`).join(', ')
     const cacheColor = cache.color === 'hot' ? ink.hot : cache.color === 'warn' ? ink.warn : cache.label === 'working' ? ink.accent : ink.good
     const ctxText = usage.context.tokens === undefined ? 'context' : `${(usage.context.tokens / 1000).toFixed(1)}k · ${ctxPct ?? 0}%`
 
@@ -302,6 +309,16 @@ export const register: Register = on => {
         `<rect x="1.5" y="1.5" width="${fillW.toFixed(1)}" height="7" rx="3.5" fill="${tone(ctxPct)}"/>` +
         (tick === null ? '' : `<line x1="${tick.toFixed(1)}" y1="0" x2="${tick.toFixed(1)}" y2="10" stroke="${ink.warn}" stroke-width="1.5"/>`) +
         `</svg>`
+      )
+    }
+    // Both limits in one drawing: the 5-hour bar on top, the week's beneath, each in its own tone.
+    const limitsBar = (w: number) => {
+      const row = (pct: number | undefined, y: number) =>
+        pct === undefined ? '' : `<rect x="1.5" y="${y}" width="${Math.max(pct > 0 ? 2 : 0, ((w - 3) * Math.min(100, pct)) / 100).toFixed(1)}" height="3" rx="1.5" fill="${tone(pct)}"/>`
+      return (
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10" viewBox="0 0 ${w} 10">` +
+        `<rect x=".5" y=".5" width="${w - 1}" height="9" rx="2.5" fill="${ink.bg}" stroke="${ink.border}"/>` +
+        row(five, 1.5) + row(week, 5.5) + `</svg>`
       )
     }
     // The prompt cache's hour as a ring that empties.
@@ -426,8 +443,7 @@ export const register: Register = on => {
         ) : (
           <Text size="footnote" color={ink.faint}>{flowWhere}</Text>
         )}
-        {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
-        {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
+        {limitsShown && <Text size="footnote" color={tone(Math.max(five ?? 0, week ?? 0))}>{limitParts.map(l => `${l.label} ${l.pct}%`).join(' · ')}</Text>}
         {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
       </Box>
     ) : (
@@ -457,8 +473,17 @@ export const register: Register = on => {
             ) : (
               <Text dimColor>{`${flowBar.off} ${flowWhere}`}</Text>
             )}
-            {five !== undefined && five >= 60 && <Text color={tone(five)}>{`5h ${Math.round(five)}%`}</Text>}
-            {week !== undefined && week >= 60 && <Text color={tone(week)}>{`wk ${Math.round(week)}%`}</Text>}
+            {limitsShown && (
+              <Text>
+                {limitParts.map((l, i) => (
+                  <Text key={l.label}>
+                    {i > 0 && <Text color={ink.border}>{' · '}</Text>}
+                    <Text dimColor>{`${l.label} `}</Text>
+                    <Text color={tone(l.pct)} bold={l.pct >= 60}>{`${l.pct}%`}</Text>
+                  </Text>
+                ))}
+              </Text>
+            )}
             {isUp === false && <Text color={ink.hot}>9router down</Text>}
           </Box>
         )
@@ -515,13 +540,19 @@ export const register: Register = on => {
             <Text size="footnote" weight={flowShown ? 'semibold' : 'regular'} color={flowShown ? flowColor : ink.faint} tabular>{flowWhere}</Text>
             {flowShown && <Text size="footnote" color={ink.fg} wrap="truncate-end">{flowShown.title}</Text>}
           </Box>
-          {(five !== undefined && five >= 60) || (week !== undefined && week >= 60) || isUp === false ? (
-            <Box flexDirection="row" gap={2} alignItems="center" flexShrink={0}>
-              {five !== undefined && five >= 60 && <Text size="footnote" color={tone(five)} tabular>{`5h ${Math.round(five)}%`}</Text>}
-              {week !== undefined && week >= 60 && <Text size="footnote" color={tone(week)} tabular>{`wk ${Math.round(week)}%`}</Text>}
-              {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
+          {limitsShown && (
+            <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+              <Svg source={limitsBar(36)} alt={limitsAlt} width={36} height={10} />
+              {limitParts.map((l, i) => (
+                <Box key={l.label} flexDirection="row" gap={1} alignItems="center">
+                  {i > 0 && <Text size="footnote" color={ink.border}>·</Text>}
+                  <Text size="footnote" color={ink.muted}>{l.label}</Text>
+                  <Text size="footnote" weight={l.pct >= 60 ? 'semibold' : 'regular'} color={tone(l.pct)} tabular>{`${l.pct}%`}</Text>
+                </Box>
+              ))}
             </Box>
-          ) : null}
+          )}
+          {isUp === false && <Text size="footnote" color={ink.hot}>9router down</Text>}
         </Box>
       )
       // Each running agent on its own line under the gauges: its steps as a bar when it reports
