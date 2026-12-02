@@ -224,6 +224,29 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await ui.find({ key: 'agents' })).toBeDefined() // the Agents chip sits beside Gauge either way
   })
 
+  test(`${surface} band: running agents get a line each, with their steps and time`, async ($, on) => {
+    const { clock } = engine(on, 30)
+    const agents = [
+      { id: 'a1', type: 'planner', description: 'Plan the backups', status: 'running', startedAt: 1_000_000 - 80_000, stepDone: 2, stepTotal: 4 },
+      { id: 'a2', type: 'code-reviewer', description: 'Review the diff', status: 'running', startedAt: 1_000_000 - 5_000 },
+      { id: 'a3', type: 'tdd', description: 'Done already', status: 'done', startedAt: 0 },
+    ]
+    on('state.get', (_, e, next) => {
+      const ref = e as unknown as { plugin: string; key: string }
+      if (ref.plugin === 'savvy-progress' && ref.key === 'agents') return { value: { value: agents, version: 1 } } as never
+      return next(e)
+    })
+    await start($)
+    await clock.settle()
+    const tree = await text(await band($, surface))
+    expect(tree).toContain('Plan the backups')
+    expect(tree).toContain('2/4')
+    expect(tree).toContain('1m 20s')
+    expect(tree).toContain('Review the diff')
+    expect(tree).not.toContain('Done already') // finished agents stay in the panel
+    expect(tree).toContain('Agents 2')
+  })
+
   test(`${surface} panel: a manager of every mod, each opening its own page`, async ($, on) => {
     const { clock } = engine(on, 36)
     await start($, 18 * 60)

@@ -32,6 +32,14 @@ const git = atom({ plugin: 'cockpit', key: 'git' } as const, null)
 // savvy-progress's own state, read only: its task steps are drawn inside the bar, not on a row of their own.
 const savvyFlow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const savvyAgents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
+// savvy ticks this every second while an agent runs, so the elapsed times here move too.
+const savvyNow = atom({ plugin: 'savvy-progress', key: 'now' } as const, 0)
+const AGENT_ROWS = 3
+
+const clockText = (ms: number) => {
+  const sec = Math.max(0, Math.round(ms / 1000))
+  return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`
+}
 
 // What the flow capsule last showed, so it animates only when something changes: it opens when a
 // flow starts, its fill slides when a step lands, and a finished flow stays full for a while.
@@ -205,7 +213,9 @@ export const register: Register = on => {
     const g = await read($, git)
     const flow = await read($, savvyFlow)
     const crewList = await read($, savvyAgents)
-    const crewRunning = crewList.filter(a => a.status === 'running').length
+    const running = crewList.filter(a => a.status === 'running')
+    const crewRunning = running.length
+    if (crewRunning > 0) await read($, savvyNow) // redraw each second while agents run
     const usage = await $.session.usage()
     const now = await $.clock.now()
     const limit = (kind: string) => usage.rateLimits.find(r => r.kind === kind)?.percentUsed
@@ -465,6 +475,46 @@ export const register: Register = on => {
           ) : null}
         </Box>
       )
+      // Each running agent on its own line under the gauges: its steps as a bar when it reports
+      // them, otherwise a slow sweep (still under reduced motion), then its type, task and time.
+      const agentBar = (frac: number | null, w: number) => {
+        const sweep = frac === null
+          ? `<style>.sw{animation:sw 1.6s cubic-bezier(.45,0,.55,1) infinite alternate}` +
+            `@keyframes sw{from{transform:translateX(0)}to{transform:translateX(${w - 26}px)}}` +
+            `@media (prefers-reduced-motion:reduce){.sw{animation:none}}</style>` +
+            `<rect class="sw" x="1.5" y="1.5" width="22" height="5" rx="2.5" fill="${ink.accent}" opacity=".7"/>`
+          : `<rect x="1.5" y="1.5" width="${Math.max(frac > 0 ? 5 : 0, (w - 3) * frac).toFixed(1)}" height="5" rx="2.5" fill="${ink.accent}"/>`
+        return (
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="8" viewBox="0 0 ${w} 8">` +
+          `<rect x=".5" y=".5" width="${w - 1}" height="7" rx="3.5" fill="${ink.bg}" stroke="${ink.border}"/>${sweep}</svg>`
+        )
+      }
+      const agentRows = crewRunning > 0 && (
+        <Box flexDirection="column" rowGap={0}>
+          {running.slice(0, AGENT_ROWS).map(a => {
+            const frac = a.stepTotal ? Math.min(1, (a.stepDone ?? 0) / a.stepTotal) : null
+            const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}` : ''
+            return (
+              <Box key={a.id} flexDirection="row" gap={1} alignItems="center">
+                <Box width={ICON} flexShrink={0} />
+                <Svg source={agentBar(frac, 60)} alt={`${a.description}: ${steps || 'running'}`} width={60} height={8} />
+                <Text size="footnote" weight="semibold" color={ink.accent}>{a.type}</Text>
+                <Box flexShrink={1} minWidth={8}>
+                  <Text size="footnote" color={ink.fg} wrap="truncate-end">{a.stepNote ? `${a.description} · ${a.stepNote}` : a.description}</Text>
+                </Box>
+                {steps && <Text size="footnote" color={ink.muted} tabular>{steps}</Text>}
+                <Text size="footnote" color={ink.faint} tabular>{clockText(now - a.startedAt)}</Text>
+              </Box>
+            )
+          })}
+          {crewRunning > AGENT_ROWS && (
+            <Box flexDirection="row" gap={1}>
+              <Box width={ICON} flexShrink={0} />
+              {chip('agents-more', `+${crewRunning - AGENT_ROWS} more running`, 'a', () => void $.command.run({ command: 'agents-info' }).catch(() => undefined))}
+            </Box>
+          )}
+        </Box>
+      )
       return (
         <Box flexDirection="column" rowGap={1}>
           <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
@@ -479,13 +529,34 @@ export const register: Register = on => {
             </Box>
           </Box>
           {gauges}
+          {agentRows}
           {upNext}
           {below}
         </Box>
       )
     }
 
-    // Terminal: the code and the session on one line, the chips beside other mods' rows below it.
+    // Terminal: the code and the session on one line, running agents one per line, the chips beside
+    // other mods' rows below it.
+    const termAgents = crewRunning > 0 && (
+      <Box flexDirection="column">
+        {running.slice(0, AGENT_ROWS).map(a => {
+          const frac = a.stepTotal ? Math.min(1, (a.stepDone ?? 0) / a.stepTotal) : 0
+          const bar = textBar(frac, 4)
+          return (
+            <Text key={a.id} wrap="truncate-end">
+              <Text color={ink.accent}>{a.stepTotal ? bar.on : '◐'}</Text>
+              <Text color={ink.border}>{a.stepTotal ? bar.off : ''}</Text>
+              <Text color={ink.accent} bold>{` ${a.type}`}</Text>
+              <Text>{` ${a.description}`}</Text>
+              {a.stepTotal ? <Text dimColor>{` ${a.stepDone ?? 0}/${a.stepTotal}`}</Text> : null}
+              <Text dimColor>{` ${clockText(now - a.startedAt)}`}</Text>
+            </Text>
+          )
+        })}
+        {crewRunning > AGENT_ROWS && <Text dimColor>{`+${crewRunning - AGENT_ROWS} more running`}</Text>}
+      </Box>
+    )
     const bar = {}
     return (
       <Box flexDirection="column" rowGap={1}>
@@ -495,6 +566,7 @@ export const register: Register = on => {
             {code && sep}
             {session}
           </Box>
+          {termAgents}
           {upNext}
         </Box>
         <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">

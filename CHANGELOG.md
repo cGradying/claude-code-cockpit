@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0
+
+- **Running agents in the bar.** Each running subagent gets its own line under the gauges, up to three: a small bar of its reported steps (or a slow sweep when it reports none, still under reduced motion), its type, its task and step note, `2/4`, and how long it has run, ticking each second. More than three adds a "+N more running" button that opens the agents panel. Finished agents stay in the panel only. The terminal shows the same as text lines.
+
 ## 0.15.0
 
 - **The band, redrawn for the desktop app.** No card inside the app's own panel: the bar's border and fill are gone. Every row starts with a 14px mark in one column (branch, cache ring, Replay's play mark), so the text lines up. The first row is the code status with **Gauge · Agents · Git · Mods** at its right end as quiet text buttons, without hotkey badges. The second row is the gauges, spaced as groups: cache, context, flow, then limits. Continue and Compact are the only accent buttons.
