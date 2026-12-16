@@ -1,5 +1,10 @@
 # Changelog
 
+## gauge 0.5.0
+
+- **The usage bar in every chat.** In the desktop app, each new chat opens Gauge as a small widget by itself, now with the 5-hour and weekly limits (with time to reset) beside the context, cost and cache. Drag the widget to the top edge of the chat and it lays out as one thin bar: `Context 16% · 5h 42% · 2h 10m · Week 71% · $3.20 · cache 42 min left`. Limits turn amber at 60% and red at 85%.
+- **`/gauge bar off`** stops new chats from opening it; **`/gauge bar`** turns it back on and opens it now. The choice is kept across sessions.
+
 ## 0.18.0
 
 - **One limits gauge.** The 5-hour and weekly limits share one gauge: a small two-row bar (5h on top, week beneath) and `5h 72% · wk 40%`, each figure in its own tone. It appears once either passes 60%, and then shows both. The terminal shows the same as one text group.

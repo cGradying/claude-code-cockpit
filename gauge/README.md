@@ -2,6 +2,8 @@
 
 What fills the context window, in the side panel. `/gauge` opens it.
 
+**The usage bar.** In the desktop app every new chat opens Gauge as a small widget with the context, 5-hour and weekly limits, cost and cache. Drag it to the top edge of the chat to dock it there as one thin bar. `/gauge bar off` stops it opening in new chats, `/gauge bar` turns it back on.
+
 - The window as a segmented ring, one arc per category (hover an arc for its tokens), with a tick where auto-compaction runs.
 - A line of the context after every turn, the average growth per turn, and about how many turns are left before auto-compaction.
 - The heaviest memory files, MCP servers (loaded vs deferred tools), skills, commands and agent listings.

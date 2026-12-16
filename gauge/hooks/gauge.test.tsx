@@ -71,3 +71,63 @@ test('widget placement is a compact glance', async ($, on) => {
   expect(await ui.find({ type: 'Button', text: /Exact count/ })).toBeFalsy()
   await ui.unmount()
 })
+
+const usageWithLimits = {
+  startedAt: 0,
+  context: { tokens: 159000, window: 1000000, percent: 16, breakdown },
+  rateLimits: [
+    { kind: 'five_hour', percentUsed: 42, source: 'x' },
+    { kind: 'seven_day', percentUsed: 71, source: 'x' },
+  ],
+  cost: { usd: 3.2 },
+}
+
+test('a desktop chat opens the bar unless it was turned off', async ($, on) => {
+  const opened: unknown[] = []
+  let stored: unknown
+  on('command.register', () => ({ value: { command: 'gauge' } }))
+  on('config.list', () => ({ value: [] }))
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('clock.after', () => ({ value: undefined }))
+  on('clock.every', () => ({ value: undefined }))
+  on('ui.panes', () => ({ value: [] }))
+  on('store.get', () => ({ value: stored }))
+  on('store.set', (_, e) => {
+    stored = (e as { value: unknown }).value
+    return { value: undefined }
+  })
+  on('ui.open', (_, e) => {
+    opened.push(e)
+    return { value: { isPlaced: true } }
+  })
+  on('session.usage', () => ({ value: usageWithLimits }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  expect(opened.length).toBe(1)
+  expect(JSON.stringify(opened[0])).toContain('widget')
+
+  await $.command.run({ command: 'gauge', args: 'bar off' } as never)
+  expect(stored).toBe('off')
+})
+
+test('docked on the top edge it is one row with the limits', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'gauge' } }))
+  on('config.list', () => ({ value: [] }))
+  on('clock.now', () => ({ value: 1_000_000 }))
+  on('clock.after', () => ({ value: undefined }))
+  on('clock.every', () => ({ value: undefined }))
+  on('store.get', () => ({ value: 'off' }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.panes', () => ({ value: [] }))
+  on('session.usage', () => ({ value: usageWithLimits }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/p', surface: 'desktop', isInteractive: true })
+  await $.command.run({ command: 'gauge', args: 'float' } as never)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop', props: { ...PANE.props, placement: 'widget', anchoredEdges: ['top'] } } as never)
+  await ui.press({ key: 'refresh' }).catch(() => undefined)
+  expect(await ui.find({ type: 'Text', text: /Context 16%/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /5h 42%/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /Week 71%/ })).toBeTruthy()
+  await ui.unmount()
+})
